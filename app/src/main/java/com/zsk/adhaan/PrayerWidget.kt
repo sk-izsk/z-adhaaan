@@ -153,7 +153,7 @@ private fun WidgetContent(
     colors: WidgetPalette,
 ) {
     val size = LocalSize.current
-    val wide = size.width >= 260.dp
+    val prayerRowHeight = ((size.height.value - 124f) / 6f).coerceIn(36f, 56f).dp
     Column(
         GlanceModifier.fillMaxSize()
             .background(colors.background)
@@ -165,7 +165,7 @@ private fun WidgetContent(
             Text(
                 "Z Adhaan",
                 style =
-                    TextStyle(color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                    TextStyle(color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold),
             )
             Spacer(GlanceModifier.height(12.dp))
             Text(
@@ -200,7 +200,7 @@ private fun WidgetContent(
                 WidgetIcon(
                     R.drawable.ic_widget_refresh,
                     "Refresh timetable",
-                    colors.accent,
+                    colors.muted,
                     actionRunCallback<WidgetAction>(actionParametersOf(actionKey to "refresh")),
                 )
                 WidgetIcon(
@@ -210,34 +210,24 @@ private fun WidgetContent(
                     actionStartActivity(configIntent(context, widgetId)),
                 )
             }
-            if (next != null)
-                Row(
-                    if (size.height >= 260.dp)
-                        GlanceModifier.fillMaxWidth()
-                            .background(colors.surface)
-                            .cornerRadius(18.dp)
-                            .padding(12.dp)
-                    else GlanceModifier.fillMaxWidth().padding(bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Next ${next.name}",
-                        GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = colors.accent, fontSize = 16.sp),
-                    )
-                    Text(
-                        formatTime(
-                            next.at.atZone(ZoneId.of(p.timezone)).toLocalTime(),
-                            s.twelveHour,
-                        ),
-                        style =
-                            TextStyle(
-                                color = colors.text,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                    )
-                }
+            // A single context line replaces the oversized next-prayer card.
+            if (options.mode == "ramadan")
+                Text(
+                    "Ramadan $year",
+                    GlanceModifier.padding(bottom = 8.dp),
+                    style = TextStyle(color = colors.muted, fontSize = 15.sp),
+                )
+            else if (next != null)
+                Text(
+                    "Next ${next.name} · ${formatTime(next.at.atZone(ZoneId.of(p.timezone)).toLocalTime(),s.twelveHour)}",
+                    GlanceModifier.padding(bottom = 8.dp),
+                    maxLines = 2,
+                    style = TextStyle(color = colors.accent, fontSize = 15.sp),
+                )
+            if (options.mode == "ramadan") {
+                RamadanWidgetHeadings(p, colors)
+                WidgetDivider(colors)
+            }
             val latest = data.daily?.let { latestPrayer(it.days, now) }
             val restricted =
                 day?.let { precautionWindows(it, p).any { w -> w.contains(now) } } ?: false
@@ -252,43 +242,52 @@ private fun WidgetContent(
                                     !restricted &&
                                     !(name == "Fajr" &&
                                         now >= (day.instant("Sunrise") ?: Instant.MAX))
-                            Row(
-                                GlanceModifier.fillMaxWidth()
-                                    .background(if (active) colors.highlight else colors.surface)
-                                    .cornerRadius(12.dp)
-                                    .padding(horizontal = 10.dp, vertical = 10.dp)
-                                    .clickable(
-                                        actionStartActivity(
-                                            openIntent(
-                                                context,
-                                                p.id,
-                                                "prayer",
-                                                date = today.toString(),
-                                            )
+                            Column {
+                                Row(
+                                    GlanceModifier.fillMaxWidth()
+                                        .height(prayerRowHeight)
+                                        .background(
+                                            if (active) colors.highlight else colors.background
                                         )
-                                    ),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    name,
-                                    GlanceModifier.defaultWeight(),
-                                    style =
-                                        TextStyle(
-                                            color = if (active) colors.accent else colors.text,
-                                            fontSize = 16.sp,
-                                            fontWeight =
-                                                if (active) FontWeight.Bold else FontWeight.Normal,
+                                        .cornerRadius(8.dp)
+                                        .padding(horizontal = 8.dp)
+                                        .clickable(
+                                            actionStartActivity(
+                                                openIntent(
+                                                    context,
+                                                    p.id,
+                                                    "prayer",
+                                                    date = today.toString(),
+                                                )
+                                            )
                                         ),
-                                )
-                                Text(
-                                    formatTime(day.times[name], s.twelveHour),
-                                    style =
-                                        TextStyle(
-                                            color = if (active) colors.accent else colors.text,
-                                            fontSize = if (size.width < 220.dp) 18.sp else 20.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                )
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        name,
+                                        GlanceModifier.defaultWeight(),
+                                        style =
+                                            TextStyle(
+                                                color = if (active) colors.accent else colors.text,
+                                                fontSize = 16.sp,
+                                                fontWeight =
+                                                    if (active) FontWeight.Bold
+                                                    else FontWeight.Normal,
+                                            ),
+                                    )
+                                    Text(
+                                        formatTime(day.times[name], s.twelveHour),
+                                        style =
+                                            TextStyle(
+                                                color = if (active) colors.accent else colors.text,
+                                                fontSize = 18.sp,
+                                                fontWeight =
+                                                    if (active) FontWeight.Bold
+                                                    else FontWeight.Normal,
+                                            ),
+                                    )
+                                }
+                                if (name != displayNames.last()) WidgetDivider(colors)
                             }
                         }
                     else
@@ -303,85 +302,94 @@ private fun WidgetContent(
                         }
                 }
                 if (options.mode != "prayer") {
-                    item(itemId = 20L) {
-                        Text(
-                            "Ramadan $year",
-                            GlanceModifier.padding(vertical = 10.dp),
-                            style =
-                                TextStyle(
-                                    color = colors.accent,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                        )
-                    }
+                    if (options.mode == "combined")
+                        item(itemId = 20L) {
+                            Column(GlanceModifier.padding(top = 14.dp)) {
+                                Text(
+                                    "Ramadan $year",
+                                    GlanceModifier.padding(bottom = 6.dp),
+                                    style = TextStyle(color = colors.muted, fontSize = 15.sp),
+                                )
+                                RamadanWidgetHeadings(p, colors)
+                                WidgetDivider(colors)
+                            }
+                        }
                     val days = data.ramadan?.days.orEmpty()
                     if (days.isEmpty())
                         item(itemId = 21L) {
                             Text(
                                 if (data.loading || refreshing) "Getting Ramadan timetable…"
                                 else "No saved Ramadan table. Tap refresh.",
+                                GlanceModifier.padding(vertical = 12.dp),
                                 style = TextStyle(color = colors.muted, fontSize = 16.sp),
                             )
                         }
                     items(days, itemId = { it.date.toEpochDay() + 1000000 }) { d ->
                         val current = d.date == today
-                        Column(
-                            GlanceModifier.fillMaxWidth()
-                                .background(if (current) colors.highlight else colors.surface)
-                                .cornerRadius(12.dp)
-                                .padding(10.dp)
-                                .clickable(
-                                    actionStartActivity(
-                                        openIntent(
-                                            context,
-                                            p.id,
-                                            "ramadan",
-                                            year,
-                                            d.date.toString(),
+                        Column {
+                            Row(
+                                GlanceModifier.fillMaxWidth()
+                                    .background(
+                                        if (current) colors.highlight else colors.background
+                                    )
+                                    .cornerRadius(8.dp)
+                                    .padding(horizontal = 8.dp, vertical = 10.dp)
+                                    .clickable(
+                                        actionStartActivity(
+                                            openIntent(
+                                                context,
+                                                p.id,
+                                                "ramadan",
+                                                year,
+                                                d.date.toString(),
+                                            )
                                         )
-                                    )
-                                )
-                        ) {
-                            Text(
-                                "${if(current) "Today · " else ""}Day ${d.hijriDay} · ${d.date.format(DateTimeFormatter.ofPattern("d MMM"))}",
-                                style =
-                                    TextStyle(
-                                        color = if (current) colors.accent else colors.text,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Bold,
                                     ),
-                            )
-                            Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
-                                Column(GlanceModifier.defaultWeight()) {
-                                    Text(
-                                        if (p.sehriUsesImsak) "Sehri · Imsak" else "Sehri · Fajr",
-                                        style = TextStyle(color = colors.muted, fontSize = 14.sp),
-                                    )
-                                    Text(
-                                        formatTime(
-                                            d.times[if (p.sehriUsesImsak) "Imsak" else "Fajr"],
-                                            s.twelveHour,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${d.hijriDay.toString().padStart(2,'0')} · ${d.date.format(DateTimeFormatter.ofPattern("d MMM"))}${if(current) "\nToday" else ""}",
+                                    GlanceModifier.defaultWeight(),
+                                    maxLines = 3,
+                                    style =
+                                        TextStyle(
+                                            color = if (current) colors.accent else colors.muted,
+                                            fontSize = 15.sp,
+                                            fontWeight =
+                                                if (current) FontWeight.Bold else FontWeight.Normal,
                                         ),
-                                        style = TextStyle(color = colors.text, fontSize = 20.sp),
-                                    )
-                                }
-                                Column(GlanceModifier.defaultWeight()) {
-                                    Text(
-                                        "Iftar",
-                                        style = TextStyle(color = colors.muted, fontSize = 14.sp),
-                                    )
-                                    Text(
-                                        formatTime(d.times["Maghrib"], s.twelveHour),
-                                        style =
-                                            TextStyle(
-                                                color = colors.accent,
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                    )
-                                }
+                                )
+                                Text(
+                                    formatTime(
+                                        d.times[if (p.sehriUsesImsak) "Imsak" else "Fajr"],
+                                        s.twelveHour,
+                                    ),
+                                    GlanceModifier.defaultWeight(),
+                                    maxLines = 2,
+                                    style =
+                                        TextStyle(
+                                            color = if (current) colors.accent else colors.text,
+                                            fontSize = if (size.width >= 280.dp) 18.sp else 16.sp,
+                                            textAlign = TextAlign.End,
+                                            fontWeight =
+                                                if (current) FontWeight.Bold else FontWeight.Normal,
+                                        ),
+                                )
+                                Text(
+                                    formatTime(d.times["Maghrib"], s.twelveHour),
+                                    GlanceModifier.defaultWeight(),
+                                    maxLines = 2,
+                                    style =
+                                        TextStyle(
+                                            color = if (current) colors.accent else colors.text,
+                                            fontSize = if (size.width >= 280.dp) 18.sp else 16.sp,
+                                            textAlign = TextAlign.End,
+                                            fontWeight =
+                                                if (current) FontWeight.Bold else FontWeight.Normal,
+                                        ),
+                                )
                             }
+                            if (d != days.lastOrNull()) WidgetDivider(colors)
                         }
                     }
                 }
@@ -395,7 +403,7 @@ private fun WidgetContent(
             )
                 Text(
                     when {
-                        refreshing -> "Refreshing · saved times stay visible"
+                        refreshing -> "Refreshing…"
                         error != null -> error
                         else -> "Saved timetable · tap refresh"
                     },
@@ -421,12 +429,7 @@ private fun WidgetContent(
                         .clickable(
                             actionRunCallback<WidgetAction>(actionParametersOf(actionKey to "mode"))
                         ),
-                    style =
-                        TextStyle(
-                            color = colors.accent,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                    style = TextStyle(color = colors.muted, fontSize = 14.sp),
                 )
                 if (size.width >= 220.dp)
                     WidgetIcon(
@@ -446,6 +449,34 @@ private fun WidgetContent(
             }
         }
     }
+}
+
+@Composable
+private fun RamadanWidgetHeadings(place: Place, colors: WidgetPalette) {
+    Row(GlanceModifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Text(
+            "Day / Date",
+            GlanceModifier.defaultWeight(),
+            maxLines = 2,
+            style = TextStyle(color = colors.muted, fontSize = 14.sp),
+        )
+        Text(
+            if (place.sehriUsesImsak) "Sehri · Imsak" else "Sehri · Fajr",
+            GlanceModifier.defaultWeight(),
+            maxLines = 2,
+            style = TextStyle(color = colors.muted, fontSize = 14.sp, textAlign = TextAlign.End),
+        )
+        Text(
+            "Iftar",
+            GlanceModifier.defaultWeight(),
+            style = TextStyle(color = colors.muted, fontSize = 14.sp, textAlign = TextAlign.End),
+        )
+    }
+}
+
+@Composable
+private fun WidgetDivider(colors: WidgetPalette) {
+    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.surface)) {}
 }
 
 @Composable
