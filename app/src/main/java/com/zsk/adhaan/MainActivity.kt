@@ -15,7 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -62,6 +66,19 @@ fun AdhaanApp(
         if (index >= 0 && pager.currentPage != index) pager.scrollToPage(index)
     }
     AdhaanTheme(settings.appearance) {
+        val view = LocalView.current
+        val background = MaterialTheme.colorScheme.background
+        SideEffect {
+            val activity = view.context as? android.app.Activity
+            if (activity != null) {
+                val bars = WindowCompat.getInsetsController(activity.window, view)
+                val light = background.luminance() > .5f
+                bars.isAppearanceLightStatusBars = light
+                bars.isAppearanceLightNavigationBars = light
+                @Suppress("DEPRECATION")
+                activity.window.navigationBarColor = background.toArgb()
+            }
+        }
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
