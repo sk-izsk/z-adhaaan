@@ -66,42 +66,32 @@ fun RamadanScreen(
             initialJumpDone = true
         } else jump()
     }
+    fun copyTable() {
+        val text =
+            "Ramadan $year · ${p.name}\nDay\tDate\tImsak\tFajr\tIftar\n" +
+                days.joinToString("\n") {
+                    "${it.hijriDay}\t${it.date}\t${formatTime(it.times["Imsak"],s.twelveHour)}\t${formatTime(it.times["Fajr"],s.twelveHour)}\t${formatTime(it.times["Maghrib"],s.twelveHour)}"
+                } +
+                "\n${data?.source} · ${p.timezone}\nCalculated dates; local moon sighting may differ. Imsak is precautionary. Date shift: ${p.ramadanShift}."
+        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(
+            ClipData.newPlainText("Ramadan timetable", text)
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton({ if (year > 1900) year-- }, enabled = year > 1900) {
                 Icon(Icons.Outlined.ChevronLeft, "Previous year")
             }
-            Text("Ramadan $year", style = MaterialTheme.typography.titleLarge)
+            Text("Ramadan $year", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             IconButton({ if (year < 2100) year++ }, enabled = year < 2100) {
                 Icon(Icons.Outlined.ChevronRight, "Next year")
             }
             IconAction(Icons.Outlined.Refresh, "Refresh Ramadan") { refresh++ }
-        }
-        Row(
-            Modifier.padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TextButton({ jump() }) { Text("Jump to today") }
-            TextButton(
-                onClick = {
-                    val text =
-                        "Ramadan $year · ${p.name}\nDay\tDate\tImsak\tFajr\tIftar\n" +
-                            days.joinToString("\n") {
-                                "${it.hijriDay}\t${it.date}\t${formatTime(it.times["Imsak"],s.twelveHour)}\t${formatTime(it.times["Fajr"],s.twelveHour)}\t${formatTime(it.times["Maghrib"],s.twelveHour)}"
-                            } +
-                            "\n${data?.source} · ${p.timezone}\nCalculated dates; local moon sighting may differ. Imsak is precautionary. Date shift: ${p.ramadanShift}."
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                        .setPrimaryClip(ClipData.newPlainText("Ramadan timetable", text))
-                },
-                enabled = days.isNotEmpty(),
-            ) {
-                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Copy table")
+            IconButton({ copyTable() }, enabled = days.isNotEmpty()) {
+                Icon(Icons.Outlined.ContentCopy, "Copy Ramadan table")
             }
         }
         if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -109,81 +99,253 @@ fun RamadanScreen(
             Modifier.weight(1f),
             state = list,
             contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                SmallText(
-                    "${days.map { it.hijriYear }.distinct().joinToString(" / ")} AH · ${p.timezone}"
-                )
-                SmallText(
-                    "Calculated dates; local moon sighting may differ. Imsak is shown separately from Fajr.${if(p.ramadanShift!=0) " Local date shift: ${p.ramadanShift} days; prayer times use each displayed Gregorian date." else ""}"
-                )
+            item(key = "overview") {
+                GlassCard {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.NightsStay,
+                            null,
+                            Modifier.size(40.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "A month of intention",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            if (days.isNotEmpty())
+                                SmallText(
+                                    "${days.map {it.hijriYear}.distinct().joinToString(" / ")} AH · ${days.size} days"
+                                )
+                        }
+                    }
+                    val featured = days.find { it.date == today } ?: days.firstOrNull()
+                    if (featured != null) {
+                        Text(
+                            if (featured.date == today) "TODAY · DAY ${featured.hijriDay}"
+                            else
+                                "OPENING DAY · ${featured.date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RamadanEventTime(
+                                "Sehri · Fajr",
+                                featured.times["Fajr"],
+                                s.twelveHour,
+                                Icons.Outlined.WbTwilight,
+                                Modifier.weight(1f),
+                            )
+                            RamadanEventTime(
+                                "Iftar",
+                                featured.times["Maghrib"],
+                                s.twelveHour,
+                                Icons.Outlined.NightsStay,
+                                Modifier.weight(1f),
+                                true,
+                            )
+                        }
+                        if (featured.date == today)
+                            LinearProgressIndicator(
+                                progress = {
+                                    featured.hijriDay.toFloat() /
+                                        days
+                                            .count { it.hijriYear == featured.hijriYear }
+                                            .coerceAtLeast(1)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                    } else
+                        SmallText(
+                            if (loading) "Preparing your Ramadan calendar…"
+                            else "Choose a year and refresh to load its calendar."
+                        )
+                    if (days.any { it.date == today })
+                        TextButton({ jump() }) {
+                            Icon(Icons.Outlined.Today, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Jump to today")
+                        }
+                }
             }
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                    Text(
-                        "Day / Date",
-                        Modifier.weight(1.4f),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    Text("Imsak", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    Text("Fajr", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    Text("Iftar", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            item(key = "calendar-label") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Your fasting timetable", style = MaterialTheme.typography.titleMedium)
+                    SmallText("${days.size} days")
                 }
             }
             items(days, key = { "${it.hijriYear}-${it.hijriDay}" }) { d ->
                 val isToday = d.date == today
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
                     color =
-                        if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = .18f)
+                        if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = .12f)
                         else MaterialTheme.colorScheme.surface.copy(alpha = .94f),
+                    border =
+                        androidx.compose.foundation.BorderStroke(
+                            if (isToday) 2.dp else 1.dp,
+                            if (isToday) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outline.copy(alpha = .22f),
+                        ),
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Column(Modifier.weight(1.4f)) {
-                            Text(
-                                "${d.hijriDay.toString().padStart(2,'0')}${if(isToday) " · Today" else ""}",
-                                fontWeight = FontWeight.Bold,
-                            )
-                            SmallText(d.date.format(DateTimeFormatter.ofPattern("d MMM")))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = .12f),
+                            ) {
+                                Text(
+                                    d.hijriDay.toString().padStart(2, '0'),
+                                    Modifier.padding(12.dp),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    d.date.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")),
+                                    style = MaterialTheme.typography.titleSmall,
+                                )
+                                SmallText("Ramadan ${d.hijriYear} AH")
+                            }
+                            if (isToday)
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text(
+                                        "Today",
+                                        Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                }
                         }
-                        Text(
-                            formatTime(d.times["Imsak"], s.twelveHour),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Text(
-                            formatTime(d.times["Fajr"], s.twelveHour),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Text(
-                            formatTime(d.times["Maghrib"], s.twelveHour),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RamadanEventTime(
+                                "Sehri · Fajr",
+                                d.times["Fajr"],
+                                s.twelveHour,
+                                Icons.Outlined.WbTwilight,
+                                Modifier.weight(1f),
+                            )
+                            RamadanEventTime(
+                                "Iftar",
+                                d.times["Maghrib"],
+                                s.twelveHour,
+                                Icons.Outlined.NightsStay,
+                                Modifier.weight(1f),
+                                true,
+                            )
+                        }
+                        if (d.times["Imsak"] != null)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SmallText("Imsak · precautionary")
+                                Text(
+                                    formatTime(d.times["Imsak"], s.twelveHour),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                     }
                 }
             }
             error?.let {
                 item {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                    TextButton({ refresh++ }) { Text("Try again") }
+                    GlassCard {
+                        Text(it, color = MaterialTheme.colorScheme.error)
+                        TextButton({ refresh++ }) { Text("Try again") }
+                    }
                 }
             }
-            data?.let {
+            item {
+                SmallText(
+                    "Calculated dates; local moon sighting may differ. Imsak is separate from Fajr.${if(p.ramadanShift!=0) " Local date shift: ${p.ramadanShift} days." else ""}"
+                )
+            }
+            data?.let { value ->
                 item {
                     SmallText(
-                        "${it.source} · ${if(it.stale) "STALE CACHE · " else ""}Fetched ${it.fetched.atZone(ZoneId.of(p.timezone)).format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))}"
+                        "${value.source} · ${p.timezone}${if(value.stale) " · Saved timetable" else ""}"
                     )
-                    it.warning?.let { w -> SmallText(w) }
+                    SmallText(
+                        "Updated ${value.fetched.atZone(ZoneId.of(p.timezone)).format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))}"
+                    )
+                    value.warning?.let { SmallText(it) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RamadanEventTime(
+    label: String,
+    time: LocalTime?,
+    twelve: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    Surface(
+        modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = if (accent) .09f else .045f),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    icon,
+                    null,
+                    Modifier.size(18.dp),
+                    tint =
+                        if (accent) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.secondary,
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                formatTime(time, twelve),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color =
+                    if (accent) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
