@@ -191,22 +191,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result =
         try {
             val graph = AppGraph.get(applicationContext)
+            updateWidgetSnapshots(applicationContext)
             graph.scheduler.rebuild(inputData.getBoolean("fresh", false))
-            val widgetManager = android.appwidget.AppWidgetManager.getInstance(applicationContext)
-            widgetManager.installedProviders
-                .filter { it.provider.packageName == applicationContext.packageName }
-                .forEach { provider ->
-                    val ids = widgetManager.getAppWidgetIds(provider.provider)
-                    if (ids.isNotEmpty())
-                        applicationContext.sendBroadcast(
-                            Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                                .setComponent(provider.provider)
-                                .putExtra(
-                                    android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS,
-                                    ids,
-                                )
-                        )
-                }
+            updateWidgetSnapshots(applicationContext)
             Result.success()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e

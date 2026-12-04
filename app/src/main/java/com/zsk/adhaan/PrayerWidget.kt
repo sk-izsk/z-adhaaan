@@ -6,289 +6,105 @@ import android.appwidget.AppWidgetManager
 import android.content.*
 import android.net.Uri
 import android.os.Build
+import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
 import androidx.glance.*
 import androidx.glance.action.*
 import androidx.glance.appwidget.*
 import androidx.glance.appwidget.action.*
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.*
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.*
 import androidx.glance.unit.ColorProvider
 import java.time.*
-import kotlinx.coroutines.CancellationException
+import java.time.format.DateTimeFormatter
 
 private val actionKey = ActionParameters.Key<String>("action")
 
 class PrayerWidget : GlanceAppWidget() {
-    override val sizeMode =
-        SizeMode.Responsive(
-            setOf(
-                androidx.compose.ui.unit.DpSize(180.dp, 180.dp),
-                androidx.compose.ui.unit.DpSize(300.dp, 240.dp),
-                androidx.compose.ui.unit.DpSize(300.dp, 420.dp),
-            )
-        )
+    override val stateDefinition = PreferencesGlanceStateDefinition
+    override val sizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val prefs = context.getSharedPreferences("widget-$widgetId", Context.MODE_PRIVATE)
         val graph = AppGraph.get(context)
-        val settings = graph.store.current()
-        val place = settings.places.find { it.id == prefs.getString("place", null) }
-        val mode = prefs.getString("mode", "prayer") ?: "prayer"
-        val year = prefs.getInt("year", LocalDate.now().year)
-        var daily: CalendarData? = null
-        var ramadan: CalendarData? = null
-        var error: String? = null
-        val now = Instant.now()
-        if (place != null)
-            try {
-                val today = now.atZone(ZoneId.of(place.timezone)).toLocalDate()
-                daily = graph.repository.around(place, today)
-                if (mode != "prayer") ramadan = graph.repository.ramadanAdjusted(place, year)
-                val next = nextPrayer(daily.days, now)?.at
-                val midnight = today.plusDays(1).atStartOfDay(ZoneId.of(place.timezone)).toInstant()
-                val boundaries =
-                    daily.days
-                        .flatMap { d ->
-                            displayNames.mapNotNull { n -> d.instant(n) } +
-                                precautionWindows(d, place).flatMap { listOf(it.start, it.end) }
-                        }
-                        .filter { it > now }
-                scheduleWidgetBoundary(
-                    context,
-                    widgetId,
-                    (listOfNotNull(next, midnight) + boundaries).min(),
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                error = e.message
-            }
+        val initialSettings = graph.store.current()
+        // Network requests are never part of the render path.
         provideContent {
-            val size = LocalSize.current
-            val dark = prefs.getBoolean("dark", true)
-            val background = if (dark) Color.Black else Color(0xF2F3FAF6)
-            val foreground = if (dark) Color(0xFFF0F8F4) else Color(0xFF142A29)
-            val accent = if (dark) Color(0xFF70E2C3) else Color(0xFF006B55)
-            Column(
-                GlanceModifier.fillMaxSize()
-                    .background(background)
-                    .appWidgetBackground()
-                    .padding(12.dp)
-                    .cornerRadius(24.dp)
-            ) {
-                if (place == null) {
-                    Text(
-                        "Z Adhaan",
-                        style =
-                            TextStyle(
-                                color = ColorProvider(foreground),
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                    )
-                    Text(
-                        "Tap to choose a saved place",
-                        style = TextStyle(color = ColorProvider(foreground)),
-                        modifier = GlanceModifier.padding(vertical = 12.dp),
-                    )
-                    Button("Configure", actionStartActivity(configIntent(context, widgetId)))
-                } else {
-                    Row(
-                        GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            place.name,
-                            modifier =
-                                GlanceModifier.defaultWeight()
-                                    .clickable(
-                                        actionStartActivity(
-                                            openIntent(context, place.id, mode, year)
-                                        )
-                                    ),
-                            maxLines = 1,
-                            style =
-                                TextStyle(
-                                    color = ColorProvider(foreground),
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                        )
-                        Text(
-                            "‹",
-                            modifier =
-                                GlanceModifier.padding(10.dp)
-                                    .clickable(
-                                        actionRunCallback<WidgetAction>(
-                                            actionParametersOf(actionKey to "previous")
-                                        )
-                                    ),
-                            style = TextStyle(color = ColorProvider(accent), fontSize = 22.sp),
-                        )
-                        Text(
-                            "›",
-                            modifier =
-                                GlanceModifier.padding(10.dp)
-                                    .clickable(
-                                        actionRunCallback<WidgetAction>(
-                                            actionParametersOf(actionKey to "next")
-                                        )
-                                    ),
-                            style = TextStyle(color = ColorProvider(accent), fontSize = 22.sp),
-                        )
+            val state = currentState<Preferences>()
+            val settings by graph.store.flow.collectAsState(initialSettings)
+            val options = widgetOptions(context, widgetId, state)
+            val place = settings.places.find { it.id == options.placeId }
+            val now = Instant.now()
+            val identity = place?.let { options.dataIdentity(it, now) } ?: "unconfigured"
+            val version = state[WidgetKeys.version] ?: 0L
+            val refreshing = state[WidgetKeys.refreshing] ?: false
+            val requested = remember { mutableSetOf<String>() }
+            val loaded by
+                produceState(WidgetSnapshot(identity, loading = true), identity, version) {
+                    if (place == null) {
+                        value = WidgetSnapshot(identity)
+                        return@produceState
                     }
                     val today = now.atZone(ZoneId.of(place.timezone)).toLocalDate()
-                    val day = daily?.days?.find { it.date == today }
-                    val next = daily?.let { nextPrayer(it.days, now) }
-                    Text(
-                        next?.let {
-                            "Next ${it.name} · ${formatTime(it.at.atZone(ZoneId.of(place.timezone)).toLocalTime(),settings.twelveHour)}"
-                        } ?: "Prayer time unavailable",
-                        style = TextStyle(color = ColorProvider(accent), fontSize = 13.sp),
-                    )
-                    Row(
-                        GlanceModifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (mode == "prayer") "Prayers"
-                            else if (mode == "ramadan") "Ramadan $year" else "Prayers + Ramadan",
-                            style = TextStyle(color = ColorProvider(foreground), fontSize = 12.sp),
-                            modifier =
-                                GlanceModifier.defaultWeight()
-                                    .padding(vertical = 8.dp)
-                                    .clickable(
-                                        actionRunCallback<WidgetAction>(
-                                            actionParametersOf(actionKey to "mode")
-                                        )
-                                    ),
-                        )
-                        Text(
-                            "Refresh",
-                            style = TextStyle(color = ColorProvider(accent), fontSize = 12.sp),
-                            modifier =
-                                GlanceModifier.padding(8.dp)
-                                    .clickable(
-                                        actionRunCallback<WidgetAction>(
-                                            actionParametersOf(actionKey to "refresh")
-                                        )
-                                    ),
-                        )
-                        Text(
-                            "Edit",
-                            style = TextStyle(color = ColorProvider(accent), fontSize = 12.sp),
-                            modifier =
-                                GlanceModifier.padding(8.dp)
-                                    .clickable(
-                                        actionStartActivity(configIntent(context, widgetId))
-                                    ),
-                        )
-                    }
-                    val latest = daily?.let { latestPrayer(it.days, now) }
-                    val restricted =
-                        day?.let { precautionWindows(it, place).any { w -> w.contains(now) } }
-                            ?: false
-                    val rows =
-                        buildList<WidgetRow> {
-                            if (mode != "ramadan") {
-                                if (day != null)
-                                    displayNames.forEach { name ->
-                                        add(
-                                            WidgetRow(
-                                                "p-$name",
-                                                name,
-                                                formatTime(day.times[name], settings.twelveHour),
-                                                latest?.name == name &&
-                                                    latest.date == today &&
-                                                    !restricted &&
-                                                    !(name == "Fajr" &&
-                                                        now >=
-                                                            (day.instant("Sunrise")
-                                                                ?: Instant.MAX)),
-                                            )
-                                        )
-                                    }
-                                else add(WidgetRow("missing", "No cached timetable", "", false))
+                    val daily = graph.repository.cachedAround(place, today)
+                    val ramadan =
+                        if (options.mode != "prayer")
+                            graph.repository.cachedRamadanAdjusted(
+                                place,
+                                options.resolvedYear(place, now),
+                            )
+                        else null
+                    value = WidgetSnapshot(identity, daily, ramadan)
+                    val missingOrOld =
+                        daily == null ||
+                            daily.stale ||
+                            (options.mode != "prayer" && (ramadan == null || ramadan.stale))
+                    val first = requested.add(identity)
+                    if (first && missingOrOld && !refreshing) enqueueWidgetRefresh(context, id)
+                }
+            val data = visibleWidgetSnapshot(loaded, identity)
+            val palette = widgetPalette(options.effectiveAppearance(settings.appearance))
+            WidgetContent(
+                context,
+                widgetId,
+                options,
+                place,
+                settings,
+                data,
+                refreshing,
+                state[WidgetKeys.error],
+                now,
+                palette,
+            )
+            LaunchedEffect(identity, version, data.daily) {
+                if (place != null) {
+                    val today = now.atZone(ZoneId.of(place.timezone)).toLocalDate()
+                    val times =
+                        data.daily
+                            ?.days
+                            .orEmpty()
+                            .flatMap { d ->
+                                displayNames.mapNotNull { d.instant(it) } +
+                                    precautionWindows(d, place).flatMap { listOf(it.start, it.end) }
                             }
-                            if (mode != "prayer") {
-                                add(WidgetRow("heading", "Ramadan $year", "Sehri / Iftar", false))
-                                ramadan?.days?.forEach { d ->
-                                    val isToday = d.date == today
-                                    add(
-                                        WidgetRow(
-                                            "r-${d.date}",
-                                            "${if(isToday) "Today · " else ""}${d.hijriDay} · ${d.date.monthValue}/${d.date.dayOfMonth}",
-                                            "${formatTime(d.times[if(place.sehriUsesImsak) "Imsak" else "Fajr"],settings.twelveHour)} / ${formatTime(d.times["Maghrib"],settings.twelveHour)}",
-                                            isToday,
-                                            d.date.toString(),
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    LazyColumn(GlanceModifier.defaultWeight().fillMaxWidth()) {
-                        items(rows, itemId = { it.id.hashCode().toLong() }) { row ->
-                            Row(
-                                GlanceModifier.fillMaxWidth()
-                                    .padding(vertical = 7.dp)
-                                    .clickable(
-                                        actionStartActivity(
-                                            openIntent(
-                                                context,
-                                                place.id,
-                                                if (row.id.startsWith("r-") || row.id == "heading")
-                                                    "ramadan"
-                                                else "prayer",
-                                                year,
-                                                row.date,
-                                            )
-                                        )
-                                    )
-                            ) {
-                                Text(
-                                    row.label,
-                                    GlanceModifier.defaultWeight(),
-                                    style =
-                                        TextStyle(
-                                            color =
-                                                ColorProvider(
-                                                    if (row.highlight) accent else foreground
-                                                ),
-                                            fontSize = if (size.width < 250.dp) 11.sp else 13.sp,
-                                            fontWeight =
-                                                if (row.highlight) FontWeight.Bold
-                                                else FontWeight.Normal,
-                                        ),
-                                )
-                                Text(
-                                    row.value,
-                                    style =
-                                        TextStyle(
-                                            color =
-                                                ColorProvider(
-                                                    if (row.highlight) accent else foreground
-                                                ),
-                                            fontSize = if (size.width < 250.dp) 11.sp else 13.sp,
-                                        ),
-                                )
-                            }
-                        }
-                    }
-                    val footer =
-                        error
-                            ?: if (daily?.stale == true || ramadan?.stale == true)
-                                "Cached · refresh failed"
-                            else "${place.provider.name.lowercase()} · ${place.timezone}"
-                    Text(
-                        footer,
-                        maxLines = 1,
-                        style = TextStyle(color = ColorProvider(foreground), fontSize = 10.sp),
-                        modifier = GlanceModifier.padding(top = 6.dp),
+                            .filter { it > now }
+                    scheduleWidgetBoundary(
+                        context,
+                        widgetId,
+                        (times +
+                                today
+                                    .plusDays(1)
+                                    .atStartOfDay(ZoneId.of(place.timezone))
+                                    .toInstant())
+                            .min(),
                     )
                 }
             }
@@ -296,13 +112,353 @@ class PrayerWidget : GlanceAppWidget() {
     }
 }
 
-data class WidgetRow(
-    val id: String,
-    val label: String,
-    val value: String,
-    val highlight: Boolean,
-    val date: String? = null,
+data class WidgetPalette(
+    val background: ColorProvider,
+    val surface: ColorProvider,
+    val text: ColorProvider,
+    val muted: ColorProvider,
+    val accent: ColorProvider,
+    val highlight: ColorProvider,
 )
+
+fun widgetPalette(appearance: Appearance): WidgetPalette {
+    fun color(light: Long, dark: Long): ColorProvider =
+        when (appearance) {
+            Appearance.SYSTEM -> DayNightColorProvider(Color(light), Color(dark))
+            Appearance.LIGHT -> ColorProvider(Color(light))
+            else -> ColorProvider(Color(dark))
+        }
+    return WidgetPalette(
+        if (appearance == Appearance.AMOLED) ColorProvider(Color.Black)
+        else color(0xFFF3F9F6, 0xFF0D2026),
+        color(0xFFE8F2EC, 0xFF183038),
+        color(0xFF152E29, 0xFFF2F8F4),
+        color(0xFF46645A, 0xFFB5CCC5),
+        color(0xFF006B50, 0xFF70E2C3),
+        color(0xFFD5EFE3, 0xFF163E34),
+    )
+}
+
+@Composable
+private fun WidgetContent(
+    context: Context,
+    widgetId: Int,
+    options: WidgetOptions,
+    p: Place?,
+    s: Settings,
+    data: WidgetSnapshot,
+    refreshing: Boolean,
+    error: String?,
+    now: Instant,
+    colors: WidgetPalette,
+) {
+    val size = LocalSize.current
+    val wide = size.width >= 260.dp
+    Column(
+        GlanceModifier.fillMaxSize()
+            .background(colors.background)
+            .appWidgetBackground()
+            .cornerRadius(24.dp)
+            .padding(12.dp)
+    ) {
+        if (p == null) {
+            Text(
+                "Z Adhaan",
+                style =
+                    TextStyle(color = colors.text, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            )
+            Spacer(GlanceModifier.height(12.dp))
+            Text(
+                "Choose a place for your timetable",
+                style = TextStyle(color = colors.muted, fontSize = 16.sp),
+            )
+            Button(
+                "Set up widget",
+                actionStartActivity(configIntent(context, widgetId)),
+                modifier = GlanceModifier.padding(top = 12.dp),
+            )
+        } else {
+            val year = options.resolvedYear(p, now)
+            val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
+            val day = data.daily?.days?.find { it.date == today }
+            val next = data.daily?.let { nextPrayer(it.days, now) }
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    p.name.substringBefore(","),
+                    GlanceModifier.defaultWeight()
+                        .clickable(
+                            actionStartActivity(openIntent(context, p.id, options.mode, year))
+                        ),
+                    maxLines = 1,
+                    style =
+                        TextStyle(
+                            color = colors.text,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                )
+                WidgetIcon(
+                    R.drawable.ic_widget_refresh,
+                    "Refresh timetable",
+                    colors.accent,
+                    actionRunCallback<WidgetAction>(actionParametersOf(actionKey to "refresh")),
+                )
+                WidgetIcon(
+                    R.drawable.ic_widget_settings,
+                    "Widget settings",
+                    colors.muted,
+                    actionStartActivity(configIntent(context, widgetId)),
+                )
+            }
+            if (next != null)
+                Row(
+                    if (size.height >= 260.dp)
+                        GlanceModifier.fillMaxWidth()
+                            .background(colors.surface)
+                            .cornerRadius(18.dp)
+                            .padding(12.dp)
+                    else GlanceModifier.fillMaxWidth().padding(bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Next ${next.name}",
+                        GlanceModifier.defaultWeight(),
+                        style = TextStyle(color = colors.accent, fontSize = 16.sp),
+                    )
+                    Text(
+                        formatTime(
+                            next.at.atZone(ZoneId.of(p.timezone)).toLocalTime(),
+                            s.twelveHour,
+                        ),
+                        style =
+                            TextStyle(
+                                color = colors.text,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                    )
+                }
+            val latest = data.daily?.let { latestPrayer(it.days, now) }
+            val restricted =
+                day?.let { precautionWindows(it, p).any { w -> w.contains(now) } } ?: false
+            LazyColumn(GlanceModifier.defaultWeight().fillMaxWidth()) {
+                if (options.mode != "ramadan") {
+                    if (day != null)
+                        items(displayNames, itemId = { displayNames.indexOf(it).toLong() + 1 }) {
+                            name ->
+                            val active =
+                                latest?.name == name &&
+                                    latest.date == today &&
+                                    !restricted &&
+                                    !(name == "Fajr" &&
+                                        now >= (day.instant("Sunrise") ?: Instant.MAX))
+                            Row(
+                                GlanceModifier.fillMaxWidth()
+                                    .background(if (active) colors.highlight else colors.surface)
+                                    .cornerRadius(12.dp)
+                                    .padding(horizontal = 10.dp, vertical = 10.dp)
+                                    .clickable(
+                                        actionStartActivity(
+                                            openIntent(
+                                                context,
+                                                p.id,
+                                                "prayer",
+                                                date = today.toString(),
+                                            )
+                                        )
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    name,
+                                    GlanceModifier.defaultWeight(),
+                                    style =
+                                        TextStyle(
+                                            color = if (active) colors.accent else colors.text,
+                                            fontSize = 16.sp,
+                                            fontWeight =
+                                                if (active) FontWeight.Bold else FontWeight.Normal,
+                                        ),
+                                )
+                                Text(
+                                    formatTime(day.times[name], s.twelveHour),
+                                    style =
+                                        TextStyle(
+                                            color = if (active) colors.accent else colors.text,
+                                            fontSize = if (size.width < 220.dp) 18.sp else 20.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                )
+                            }
+                        }
+                    else
+                        item(itemId = 10L) {
+                            Text(
+                                if (data.loading) "Loading saved prayer times…"
+                                else if (refreshing) "Getting prayer times…"
+                                else "No saved prayer times. Tap refresh.",
+                                GlanceModifier.padding(vertical = 12.dp),
+                                style = TextStyle(color = colors.muted, fontSize = 16.sp),
+                            )
+                        }
+                }
+                if (options.mode != "prayer") {
+                    item(itemId = 20L) {
+                        Text(
+                            "Ramadan $year",
+                            GlanceModifier.padding(vertical = 10.dp),
+                            style =
+                                TextStyle(
+                                    color = colors.accent,
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                        )
+                    }
+                    val days = data.ramadan?.days.orEmpty()
+                    if (days.isEmpty())
+                        item(itemId = 21L) {
+                            Text(
+                                if (data.loading || refreshing) "Getting Ramadan timetable…"
+                                else "No saved Ramadan table. Tap refresh.",
+                                style = TextStyle(color = colors.muted, fontSize = 16.sp),
+                            )
+                        }
+                    items(days, itemId = { it.date.toEpochDay() + 1000000 }) { d ->
+                        val current = d.date == today
+                        Column(
+                            GlanceModifier.fillMaxWidth()
+                                .background(if (current) colors.highlight else colors.surface)
+                                .cornerRadius(12.dp)
+                                .padding(10.dp)
+                                .clickable(
+                                    actionStartActivity(
+                                        openIntent(
+                                            context,
+                                            p.id,
+                                            "ramadan",
+                                            year,
+                                            d.date.toString(),
+                                        )
+                                    )
+                                )
+                        ) {
+                            Text(
+                                "${if(current) "Today · " else ""}Day ${d.hijriDay} · ${d.date.format(DateTimeFormatter.ofPattern("d MMM"))}",
+                                style =
+                                    TextStyle(
+                                        color = if (current) colors.accent else colors.text,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                            )
+                            Row(GlanceModifier.fillMaxWidth().padding(top = 8.dp)) {
+                                Column(GlanceModifier.defaultWeight()) {
+                                    Text(
+                                        if (p.sehriUsesImsak) "Sehri · Imsak" else "Sehri · Fajr",
+                                        style = TextStyle(color = colors.muted, fontSize = 14.sp),
+                                    )
+                                    Text(
+                                        formatTime(
+                                            d.times[if (p.sehriUsesImsak) "Imsak" else "Fajr"],
+                                            s.twelveHour,
+                                        ),
+                                        style = TextStyle(color = colors.text, fontSize = 20.sp),
+                                    )
+                                }
+                                Column(GlanceModifier.defaultWeight()) {
+                                    Text(
+                                        "Iftar",
+                                        style = TextStyle(color = colors.muted, fontSize = 14.sp),
+                                    )
+                                    Text(
+                                        formatTime(d.times["Maghrib"], s.twelveHour),
+                                        style =
+                                            TextStyle(
+                                                color = colors.accent,
+                                                fontSize = 20.sp,
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (
+                size.height >= 260.dp &&
+                    (error != null ||
+                        refreshing ||
+                        data.daily?.stale == true ||
+                        data.ramadan?.stale == true)
+            )
+                Text(
+                    when {
+                        refreshing -> "Refreshing · saved times stay visible"
+                        error != null -> error
+                        else -> "Saved timetable · tap refresh"
+                    },
+                    maxLines = 2,
+                    style = TextStyle(color = colors.muted, fontSize = 14.sp),
+                    modifier = GlanceModifier.padding(top = 4.dp),
+                )
+            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (refreshing) "Updating…"
+                    else if (
+                        error != null || data.daily?.stale == true || data.ramadan?.stale == true
+                    )
+                        "Saved times"
+                    else
+                        when (options.mode) {
+                            "ramadan" -> "Ramadan"
+                            "combined" -> "Both tables"
+                            else -> "Prayers"
+                        },
+                    GlanceModifier.defaultWeight()
+                        .padding(vertical = 10.dp)
+                        .clickable(
+                            actionRunCallback<WidgetAction>(actionParametersOf(actionKey to "mode"))
+                        ),
+                    style =
+                        TextStyle(
+                            color = colors.accent,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                )
+                if (size.width >= 220.dp)
+                    WidgetIcon(
+                        R.drawable.ic_widget_previous,
+                        "Previous place",
+                        colors.muted,
+                        actionRunCallback<WidgetAction>(
+                            actionParametersOf(actionKey to "previous")
+                        ),
+                    )
+                WidgetIcon(
+                    R.drawable.ic_widget_next,
+                    "Next place",
+                    colors.muted,
+                    actionRunCallback<WidgetAction>(actionParametersOf(actionKey to "next")),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetIcon(icon: Int, label: String, color: ColorProvider, action: Action) {
+    Box(GlanceModifier.size(40.dp).clickable(action), contentAlignment = Alignment.Center) {
+        Image(
+            ImageProvider(icon),
+            label,
+            GlanceModifier.size(22.dp),
+            colorFilter = ColorFilter.tint(color),
+        )
+    }
+}
 
 fun configIntent(context: Context, id: Int) =
     Intent(context, WidgetConfigActivity::class.java)
@@ -329,50 +485,28 @@ class WidgetAction : ActionCallback {
         glanceId: GlanceId,
         parameters: ActionParameters,
     ) {
-        val id = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
-        val prefs = context.getSharedPreferences("widget-$id", Context.MODE_PRIVATE)
-        val graph = AppGraph.get(context)
-        val places = graph.store.current().places
+        val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(glanceId)
+        val state = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
+        var options = widgetOptions(context, widgetId, state)
+        val places = AppGraph.get(context).store.current().places
         when (parameters[actionKey]) {
+            "mode" -> options = options.nextMode()
             "previous",
             "next" ->
                 if (places.isNotEmpty()) {
-                    val index =
-                        places
-                            .indexOfFirst { it.id == prefs.getString("place", null) }
-                            .coerceAtLeast(0)
-                    val offset = if (parameters[actionKey] == "next") 1 else -1
-                    prefs
-                        .edit()
-                        .putString("place", places[(index + offset + places.size) % places.size].id)
-                        .apply()
+                    val index = places.indexOfFirst { it.id == options.placeId }.coerceAtLeast(0)
+                    val direction = if (parameters[actionKey] == "previous") -1 else 1
+                    options =
+                        options.copy(
+                            placeId = places[(index + direction + places.size) % places.size].id
+                        )
                 }
-            "mode" -> {
-                val modes = listOf("prayer", "ramadan", "combined")
-                prefs
-                    .edit()
-                    .putString(
-                        "mode",
-                        modes[(modes.indexOf(prefs.getString("mode", "prayer")) + 1) % modes.size],
-                    )
-                    .apply()
-            }
             "refresh" -> {
-                val p = places.find { it.id == prefs.getString("place", null) }
-                if (p != null)
-                    runCatching {
-                        graph.repository.around(p, LocalDate.now(ZoneId.of(p.timezone)), true)
-                        if (prefs.getString("mode", "prayer") != "prayer")
-                            graph.repository.ramadanAdjusted(
-                                p,
-                                prefs.getInt("year", LocalDate.now().year),
-                                true,
-                            )
-                    }
+                enqueueWidgetRefresh(context, glanceId, true)
+                return
             }
         }
-        if (parameters[actionKey] == "refresh") enqueueRefresh(context)
-        PrayerWidget().update(context, glanceId)
+        saveWidgetOptions(context, glanceId, options)
     }
 }
 
@@ -387,6 +521,7 @@ class PrayerWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
         appWidgetIds.forEach { id ->
+            androidx.work.WorkManager.getInstance(context).cancelUniqueWork("widget-data-$id")
             context.getSharedPreferences("widget-$id", Context.MODE_PRIVATE).edit().clear().apply()
             context
                 .getSharedPreferences("widget-boundaries", Context.MODE_PRIVATE)
@@ -399,7 +534,7 @@ class PrayerWidgetReceiver : GlanceAppWidgetReceiver() {
 
 object WidgetUpdates {
     suspend fun update(context: Context) {
-        PrayerWidget().updateAll(context)
+        updateWidgetSnapshots(context)
     }
 }
 

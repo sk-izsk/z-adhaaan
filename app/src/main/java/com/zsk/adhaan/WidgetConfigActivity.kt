@@ -6,12 +6,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -28,100 +33,146 @@ class WidgetConfigActivity : ComponentActivity() {
             finish()
             return
         }
-        val graph = AppGraph.get(this)
-        val prefs = getSharedPreferences("widget-$id", MODE_PRIVATE)
-        setContent {
-            val s by graph.store.flow.collectAsStateWithLifecycle(initialValue = Settings())
-            val scope = rememberCoroutineScope()
-            var place by remember { mutableStateOf(prefs.getString("place", null)) }
-            var mode by remember { mutableStateOf(prefs.getString("mode", "prayer") ?: "prayer") }
-            var year by remember { mutableIntStateOf(prefs.getInt("year", LocalDate.now().year)) }
-            var dark by remember { mutableStateOf(prefs.getBoolean("dark", true)) }
-            var error by remember { mutableStateOf<String?>(null) }
-            AdhaanTheme(s.appearance) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column(
-                        Modifier.safeDrawingPadding().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        Text(
-                            "Your home-screen timetable",
-                            style = MaterialTheme.typography.headlineMedium,
-                        )
-                        if (s.places.isEmpty()) {
-                            Text("Add a place in Z Adhaan, then configure this widget.")
-                            Button({
-                                startActivity(
-                                    Intent(this@WidgetConfigActivity, MainActivity::class.java)
-                                )
-                            }) {
-                                Text("Open Z Adhaan")
-                            }
-                        } else {
-                            Choice(
-                                "Place",
-                                s.places.find { it.id == place }?.name ?: "Choose a place",
-                                s.places.map { it.id to it.name },
-                            ) {
-                                place = it
-                            }
-                            Choice(
-                                "Tables",
-                                mapOf(
-                                    "prayer" to "Prayer times",
-                                    "ramadan" to "Ramadan",
-                                    "combined" to "Both tables",
-                                )[mode] ?: mode,
-                                listOf(
-                                    "prayer" to "Prayer times",
-                                    "ramadan" to "Ramadan",
-                                    "combined" to "Both tables",
-                                ),
-                            ) {
-                                mode = it
-                            }
-                            if (mode != "prayer")
-                                Choice(
-                                    "Ramadan year",
-                                    year.toString(),
-                                    (LocalDate.now().year - 1..LocalDate.now().year + 10).map {
-                                        it.toString() to it.toString()
-                                    },
-                                ) {
-                                    year = it.toInt()
-                                }
-                            ToggleRow("AMOLED black background", dark) { dark = it }
-                            SmallText(
-                                "Resize the widget to reveal more rows. Scroll vertically; tap the heading to switch tables. Each widget keeps its own settings."
+        lifecycleScope.launch {
+            val glanceId = GlanceAppWidgetManager(this@WidgetConfigActivity).getGlanceIdBy(id)
+            val options =
+                widgetOptions(
+                    this@WidgetConfigActivity,
+                    id,
+                    getAppWidgetState(
+                        this@WidgetConfigActivity,
+                        PreferencesGlanceStateDefinition,
+                        glanceId,
+                    ),
+                )
+            val graph = AppGraph.get(this@WidgetConfigActivity)
+            setContent {
+                val settings by
+                    graph.store.flow.collectAsStateWithLifecycle(initialValue = Settings())
+                val scope = rememberCoroutineScope()
+                var place by remember { mutableStateOf(options.placeId) }
+                var mode by remember { mutableStateOf(options.mode) }
+                var year by remember { mutableIntStateOf(options.year) }
+                var theme by remember { mutableStateOf(options.theme) }
+                var saving by remember { mutableStateOf(false) }
+                var error by remember { mutableStateOf<String?>(null) }
+                AdhaanTheme(settings.appearance) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.safeDrawingPadding()
+                                .verticalScroll(rememberScrollState())
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Text(
+                                "Your home-screen timetable",
+                                style = MaterialTheme.typography.headlineMedium,
                             )
-                            Button({
-                                if (place == null) error = "Choose a place"
-                                else
-                                    scope.launch {
-                                        prefs
-                                            .edit()
-                                            .putString("place", place)
-                                            .putString("mode", mode)
-                                            .putInt("year", year)
-                                            .putBoolean("dark", dark)
-                                            .apply()
-                                        PrayerWidget()
-                                            .update(
-                                                this@WidgetConfigActivity,
-                                                GlanceAppWidgetManager(this@WidgetConfigActivity)
-                                                    .getGlanceIdBy(id),
-                                            )
-                                        setResult(
-                                            RESULT_OK,
-                                            Intent()
-                                                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-                                        )
-                                        finish()
+                            if (settings.places.isEmpty()) {
+                                Text("Add a place in Z Adhaan, then configure this widget.")
+                                Button({
+                                    startActivity(
+                                        Intent(this@WidgetConfigActivity, MainActivity::class.java)
+                                    )
+                                }) {
+                                    Text("Open Z Adhaan")
+                                }
+                            } else {
+                                Choice(
+                                    "Place",
+                                    settings.places.find { it.id == place }?.name
+                                        ?: "Choose a place",
+                                    settings.places.map { it.id to it.name },
+                                ) {
+                                    place = it
+                                }
+                                Choice(
+                                    "Tables",
+                                    mapOf(
+                                        "prayer" to "Prayer times",
+                                        "ramadan" to "Ramadan",
+                                        "combined" to "Both tables",
+                                    )[mode] ?: mode,
+                                    listOf(
+                                        "prayer" to "Prayer times",
+                                        "ramadan" to "Ramadan",
+                                        "combined" to "Both tables",
+                                    ),
+                                ) {
+                                    mode = it
+                                }
+                                if (mode != "prayer")
+                                    Choice(
+                                        "Ramadan year",
+                                        if (year == 0) "Current year for this place"
+                                        else year.toString(),
+                                        listOf("0" to "Current year for this place") +
+                                            (LocalDate.now().year - 1..LocalDate.now().year + 10)
+                                                .map { it.toString() to it.toString() },
+                                    ) {
+                                        year = it.toInt()
                                     }
-                            }) {
-                                Text("Save widget")
+                                val themes =
+                                    listOf(
+                                        "app" to "Follow app theme",
+                                        "light" to "Light",
+                                        "dark" to "Dark",
+                                        "amoled" to "AMOLED · true black",
+                                    )
+                                Choice(
+                                    "Widget appearance",
+                                    themes.find { it.first == theme }?.second ?: "Follow app theme",
+                                    themes,
+                                ) {
+                                    theme = it
+                                }
+                                SmallText(
+                                    "Clock format and Sehri cutoff follow your app and place settings. Saved times appear first; refresh runs in the background."
+                                )
+                                SmallText(
+                                    "Resize for more rows. Tap the table label to switch modes, or the arrows to change place."
+                                )
+                                Button(
+                                    onClick = {
+                                        if (settings.places.none { it.id == place })
+                                            error = "Choose a place"
+                                        else
+                                            scope.launch {
+                                                saving = true
+                                                try {
+                                                    saveWidgetOptions(
+                                                        this@WidgetConfigActivity,
+                                                        glanceId,
+                                                        WidgetOptions(place, mode, year, theme),
+                                                    )
+                                                    setResult(
+                                                        RESULT_OK,
+                                                        Intent()
+                                                            .putExtra(
+                                                                AppWidgetManager.EXTRA_APPWIDGET_ID,
+                                                                id,
+                                                            ),
+                                                    )
+                                                    finish()
+                                                } catch (e: Exception) {
+                                                    if (
+                                                        e
+                                                            is
+                                                            kotlinx.coroutines.CancellationException
+                                                    )
+                                                        throw e
+                                                    error =
+                                                        "Could not save widget. Please try again."
+                                                    saving = false
+                                                }
+                                            }
+                                    },
+                                    enabled = !saving,
+                                ) {
+                                    Text(if (saving) "Saving…" else "Save widget")
+                                }
+                                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                             }
-                            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }

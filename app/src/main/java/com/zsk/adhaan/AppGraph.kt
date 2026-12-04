@@ -11,6 +11,7 @@ class AppGraph private constructor(private val application: android.app.Applicat
     val scheduler = ReminderScheduler(application, this)
 
     fun changed(freshCalendars: Boolean = false) {
+        requestWidgetRender(application)
         enqueueRefresh(application, freshCalendars)
     }
 

@@ -103,6 +103,103 @@ class PrayerRepository(private val dao: CacheDao) {
     private fun cacheKey(p: Place, kind: String) =
         "${p.provider}/${p.latitude}/${p.longitude}/${p.timezone}/${p.method}/${p.school}/${p.highLatitude}/${p.offsets}/${p.myQuranId}/$kind"
 
+    // Cache-only reads deliberately bypass the network mutex so widgets can render immediately.
+    private suspend fun cachedMonth(p: Place, month: YearMonth): CalendarData? {
+        val value = dao.get(cacheKey(p, month.toString())) ?: return null
+        val days =
+            if (p.provider == Provider.ALADHAN) parseAladhan(JSONObject(value.json))
+            else parseMyQuran(JSONObject(value.json), p.timezone)
+        return CalendarData(
+            days,
+            Instant.ofEpochMilli(value.fetched),
+            p.provider.title,
+            Instant.now().toEpochMilli() - value.fetched >= 86400000,
+        )
+    }
+
+    suspend fun cachedAround(p: Place, date: LocalDate): CalendarData? {
+        val current = cachedMonth(p, YearMonth.from(date)) ?: return null
+        val previous =
+            if (date.dayOfMonth == 1) cachedMonth(p, YearMonth.from(date).minusMonths(1)) else null
+        val next =
+            if (date.dayOfMonth == date.lengthOfMonth())
+                cachedMonth(p, YearMonth.from(date).plusMonths(1))
+            else null
+        return current.copy(
+            days =
+                (current.days + (previous?.days ?: emptyList()) + (next?.days ?: emptyList()))
+                    .distinctBy { it.date }
+                    .sortedBy { it.date }
+        )
+    }
+
+    suspend fun cachedRamadanAdjusted(p: Place, year: Int): CalendarData? {
+        val base =
+            if (p.provider == Provider.ALADHAN) {
+                val value = dao.get(cacheKey(p, "ramadan/$year")) ?: return null
+                CalendarData(
+                    parseAladhan(JSONObject(value.json)),
+                    Instant.ofEpochMilli(value.fetched),
+                    p.provider.title,
+                    Instant.now().toEpochMilli() - value.fetched >= 86400000,
+                )
+            } else {
+                val h = HijrahDate.from(LocalDate.of(year, 1, 1)).get(ChronoField.YEAR_OF_ERA)
+                val starts =
+                    (h..h + 2)
+                        .map { LocalDate.from(HijrahDate.of(it, 9, 1)) }
+                        .filter { it.year == year }
+                val months =
+                    starts
+                        .flatMap { start ->
+                            val end =
+                                LocalDate.from(
+                                        HijrahDate.from(start)
+                                            .plus(1, java.time.temporal.ChronoUnit.MONTHS)
+                                    )
+                                    .minusDays(1)
+                            generateSequence(YearMonth.from(start)) { it.plusMonths(1) }
+                                .takeWhile { it <= YearMonth.from(end) }
+                                .toList()
+                        }
+                        .distinct()
+                        .map { cachedMonth(p, it) ?: return null }
+                if (months.isEmpty()) return null
+                CalendarData(
+                    months
+                        .flatMap { it.days }
+                        .distinctBy { it.date }
+                        .filter { d ->
+                            d.hijriMonth == 9 &&
+                                starts.any { start ->
+                                    d.hijriYear ==
+                                        HijrahDate.from(start).get(ChronoField.YEAR_OF_ERA)
+                                }
+                        }
+                        .sortedBy { it.date },
+                    months.minOf { it.fetched },
+                    "MyQuran · calculated Hijri dates",
+                    months.any { it.stale },
+                )
+            }
+        if (p.ramadanShift == 0) return base
+        val months =
+            base.days
+                .map { YearMonth.from(it.date.plusDays(p.ramadanShift.toLong())) }
+                .distinct()
+                .map { cachedMonth(p, it) ?: return null }
+        val byDate = months.flatMap { it.days }.associateBy { it.date }
+        return base.copy(
+            days =
+                base.days.map { original ->
+                    val date = original.date.plusDays(p.ramadanShift.toLong())
+                    val actual = byDate[date] ?: return null
+                    original.copy(date = date, times = actual.times, timezone = actual.timezone)
+                },
+            stale = base.stale || months.any { it.stale },
+        )
+    }
+
     suspend fun month(p: Place, month: YearMonth, fresh: Boolean = false): CalendarData =
         mutex.withLock {
             val key = cacheKey(p, month.toString())
