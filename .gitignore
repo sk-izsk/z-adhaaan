@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+.build-tools/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.p12
+**/build/
+dist/
+.idea/
+.DS_Store
