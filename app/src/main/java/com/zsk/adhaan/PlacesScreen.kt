@@ -11,7 +11,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import java.net.URLEncoder
 import java.time.ZoneId
 import kotlinx.coroutines.*
 
@@ -115,6 +114,8 @@ fun PlaceEditor(original: Place?, dismiss: () -> Unit, save: (Place) -> Unit) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<Place>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
+    var searchError by remember { mutableStateOf<String?>(null) }
+    var selectedQuery by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var provider by remember { mutableStateOf(original?.provider ?: Provider.ALADHAN) }
     var manual by remember { mutableStateOf(false) }
@@ -133,7 +134,24 @@ fun PlaceEditor(original: Place?, dismiss: () -> Unit, save: (Place) -> Unit) {
             )
         )
     }
-    val scope = rememberCoroutineScope()
+    LaunchedEffect(query, provider, selectedQuery) {
+        results = emptyList()
+        searchError = null
+        searching = false
+        val term = query.trim()
+        if (term.length < 2 || term == selectedQuery) return@LaunchedEffect
+        delay(350)
+        searching = true
+        try {
+            results = searchPlaces(term, provider)
+            if (results.isEmpty()) searchError = "No matching places. Try another spelling."
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            searchError = e.message ?: "Place suggestions unavailable. Check your connection."
+        } finally {
+            searching = false
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching { getJson("https://api.aladhan.com/v1/methods").getJSONObject("data") }
             .onSuccess { data ->
@@ -162,6 +180,7 @@ fun PlaceEditor(original: Place?, dismiss: () -> Unit, save: (Place) -> Unit) {
                     Provider.entries.map { it.name to it.title },
                 ) {
                     provider = Provider.valueOf(it)
+                    selectedQuery = null
                     draft = null
                     results = emptyList()
                 }
@@ -171,83 +190,17 @@ fun PlaceEditor(original: Place?, dismiss: () -> Unit, save: (Place) -> Unit) {
                     )
                 OutlinedTextField(
                     query,
-                    { query = it },
+                    {
+                        query = it
+                        selectedQuery = null
+                    },
                     label = { Text("Search city") },
+                    supportingText = { Text("Type at least 2 letters for suggestions") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
-                    onClick = {
-                        scope.launch {
-                            searching = true
-                            error = null
-                            results = emptyList()
-                            try {
-                                require(query.trim().length >= 2) {
-                                    "Enter at least two characters"
-                                }
-                                val encoded = URLEncoder.encode(query.trim(), "UTF-8")
-                                if (provider == Provider.ALADHAN) {
-                                    val a =
-                                        getJson(
-                                                "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=8&language=en&format=json"
-                                            )
-                                            .optJSONArray("results")
-                                    results =
-                                        if (a == null) emptyList()
-                                        else
-                                            (0 until a.length()).map { i ->
-                                                val j = a.getJSONObject(i)
-                                                Place(
-                                                    name =
-                                                        listOf(
-                                                                j.getString("name"),
-                                                                j.optString("admin1"),
-                                                                j.optString("country"),
-                                                            )
-                                                            .filter { it.isNotBlank() }
-                                                            .distinct()
-                                                            .joinToString(", "),
-                                                    latitude = j.getDouble("latitude"),
-                                                    longitude = j.getDouble("longitude"),
-                                                    timezone = j.getString("timezone"),
-                                                )
-                                            }
-                                } else {
-                                    val a =
-                                        getJson(
-                                                "https://api.myquran.com/v2/sholat/kota/cari/$encoded"
-                                            )
-                                            .optJSONArray("data")
-                                    results =
-                                        if (a == null) emptyList()
-                                        else
-                                            (0 until a.length()).map { i ->
-                                                val j = a.getJSONObject(i)
-                                                Place(
-                                                    name = j.getString("lokasi"),
-                                                    latitude = 0.0,
-                                                    longitude = 0.0,
-                                                    timezone = "Asia/Jakarta",
-                                                    provider = Provider.MYQURAN,
-                                                    myQuranId = j.getString("id"),
-                                                )
-                                            }
-                                }
-                                if (results.isEmpty())
-                                    error = "No matching cities. Try another spelling."
-                            } catch (e: Exception) {
-                                if (e is CancellationException) throw e
-                                error = e.message ?: "City search failed"
-                            } finally {
-                                searching = false
-                            }
-                        }
-                    },
-                    enabled = !searching,
-                ) {
-                    Text(if (searching) "Searching…" else "Search")
-                }
+                if (searching) LinearProgressIndicator(Modifier.fillMaxWidth())
+                searchError?.let { SmallText(it) }
                 results.forEach { p ->
                     TextButton({
                         draft = if (original == null) p else p.copy(id = original.id)
@@ -255,6 +208,7 @@ fun PlaceEditor(original: Place?, dismiss: () -> Unit, save: (Place) -> Unit) {
                         lat = if (p.provider == Provider.MYQURAN) "" else p.latitude.toString()
                         lon = if (p.provider == Provider.MYQURAN) "" else p.longitude.toString()
                         tz = p.timezone
+                        selectedQuery = query.trim()
                         results = emptyList()
                         manual = p.provider == Provider.MYQURAN
                     }) {
