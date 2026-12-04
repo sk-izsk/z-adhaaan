@@ -72,6 +72,18 @@ class PrayerRepository(private val dao: CacheDao) {
         if(date.dayOfMonth==1) runCatching { month(p,YearMonth.from(date).minusMonths(1),false) }.onSuccess { extra.add(it) }
         return current.copy(days=(current.days+extra.flatMap { it.days }).distinctBy { it.date }.sortedBy { it.date },stale=current.stale||extra.any { it.stale })
     }
+    suspend fun ramadanAdjusted(p:Place,year:Int,fresh:Boolean=false):CalendarData {
+        val base=ramadan(p,year,fresh)
+        if(p.ramadanShift==0) return base
+        val months=base.days.map { YearMonth.from(it.date.plusDays(p.ramadanShift.toLong())) }.distinct().map { month(p,it,fresh) }
+        val actual=months.flatMap { it.days }.associateBy { it.date }
+        val shifted=base.days.map { original ->
+            val date=original.date.plusDays(p.ramadanShift.toLong())
+            val row=actual[date] ?: error("Missing timetable for adjusted Ramadan date $date")
+            original.copy(date=date,times=row.times,timezone=row.timezone)
+        }
+        return base.copy(days=shifted,fetched=(months.map { it.fetched }+base.fetched).min(),stale=base.stale||months.any { it.stale },warning="Local calendar shifted ${p.ramadanShift} days; prayer times belong to each displayed Gregorian date.")
+    }
     suspend fun ramadan(p:Place,year:Int,fresh:Boolean=false):CalendarData {
         require(year in 1900..2100) { "Choose a year between 1900 and 2100" }
         if(p.provider==Provider.MYQURAN) {

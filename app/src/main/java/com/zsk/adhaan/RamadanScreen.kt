@@ -23,9 +23,9 @@ import java.time.format.DateTimeFormatter
     var year by remember(p.id) { mutableIntStateOf(today.year) };var refresh by remember { mutableIntStateOf(0) }
     var data by remember(p,year) { mutableStateOf<CalendarData?>(null) };var loading by remember { mutableStateOf(false) };var error by remember { mutableStateOf<String?>(null) }
     val list=rememberLazyListState();val scope=rememberCoroutineScope();val context=LocalContext.current
-    LaunchedEffect(p,year,refresh) { loading=true;error=null;try { data=repository.ramadan(p,year,refresh>0) } catch(e:Exception) { if(e is CancellationException) throw e;error=e.message ?: "Ramadan unavailable" };loading=false }
+    LaunchedEffect(p,year,refresh) { loading=true;error=null;try { data=repository.ramadanAdjusted(p,year,refresh>0) } catch(e:Exception) { if(e is CancellationException) throw e;error=e.message ?: "Ramadan unavailable" };loading=false }
     val days=data?.days ?: emptyList()
-    fun jump() { val index=days.indexOfFirst { it.date.plusDays(p.ramadanShift.toLong())==today };if(index>=0) scope.launch { list.animateScrollToItem(index+2) } }
+    fun jump() { val index=days.indexOfFirst { it.date==today };if(index>=0) scope.launch { list.animateScrollToItem(index+2) } }
     LaunchedEffect(data,today) { jump() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
@@ -37,19 +37,19 @@ import java.time.format.DateTimeFormatter
         Row(Modifier.padding(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             TextButton({jump()}){Text("Jump to today")}
             TextButton(onClick={
-                val text="Ramadan $year · ${p.name}\nDay\tDate\tImsak\tFajr\tIftar\n"+days.joinToString("\n") { "${it.hijriDay}\t${it.date.plusDays(p.ramadanShift.toLong())}\t${formatTime(it.times["Imsak"],s.twelveHour)}\t${formatTime(it.times["Fajr"],s.twelveHour)}\t${formatTime(it.times["Maghrib"],s.twelveHour)}" }+"\n${data?.source} · ${p.timezone}\nCalculated dates; local moon sighting may differ. Imsak is precautionary. Date shift: ${p.ramadanShift}."
+                val text="Ramadan $year · ${p.name}\nDay\tDate\tImsak\tFajr\tIftar\n"+days.joinToString("\n") { "${it.hijriDay}\t${it.date}\t${formatTime(it.times["Imsak"],s.twelveHour)}\t${formatTime(it.times["Fajr"],s.twelveHour)}\t${formatTime(it.times["Maghrib"],s.twelveHour)}" }+"\n${data?.source} · ${p.timezone}\nCalculated dates; local moon sighting may differ. Imsak is precautionary. Date shift: ${p.ramadanShift}."
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Ramadan timetable",text))
             },enabled=days.isNotEmpty()){Icon(Icons.Outlined.ContentCopy,null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Copy table")}
         }
         if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         LazyColumn(Modifier.weight(1f),state=list,contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            item { SmallText("${days.map { it.hijriYear }.distinct().joinToString(" / ")} AH · ${p.timezone}");SmallText("Calculated dates; local moon sighting may differ. Imsak is shown separately from Fajr.${if(p.ramadanShift!=0) " Local date shift: ${p.ramadanShift} days; times remain tied to original provider dates." else ""}") }
+            item { SmallText("${days.map { it.hijriYear }.distinct().joinToString(" / ")} AH · ${p.timezone}");SmallText("Calculated dates; local moon sighting may differ. Imsak is shown separately from Fajr.${if(p.ramadanShift!=0) " Local date shift: ${p.ramadanShift} days; prayer times use each displayed Gregorian date." else ""}") }
             item { Row(Modifier.fillMaxWidth().padding(horizontal=12.dp)) { Text("Day / Date",Modifier.weight(1.4f),style=MaterialTheme.typography.labelMedium);Text("Imsak",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium);Text("Fajr",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium);Text("Iftar",Modifier.weight(1f),style=MaterialTheme.typography.labelMedium) } }
             items(days,key={"${it.hijriYear}-${it.hijriDay}"}) { d ->
-                val isToday=d.date.plusDays(p.ramadanShift.toLong())==today
+                val isToday=d.date==today
                 Surface(shape=RoundedCornerShape(18.dp),color=if(isToday) MaterialTheme.colorScheme.primary.copy(alpha=.18f) else MaterialTheme.colorScheme.surface.copy(alpha=.94f)) {
                     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Column(Modifier.weight(1.4f)) { Text("${d.hijriDay.toString().padStart(2,'0')}${if(isToday) " · Today" else ""}",fontWeight=FontWeight.Bold);SmallText(d.date.plusDays(p.ramadanShift.toLong()).format(DateTimeFormatter.ofPattern("d MMM"))) }
+                        Column(Modifier.weight(1.4f)) { Text("${d.hijriDay.toString().padStart(2,'0')}${if(isToday) " · Today" else ""}",fontWeight=FontWeight.Bold);SmallText(d.date.format(DateTimeFormatter.ofPattern("d MMM"))) }
                         Text(formatTime(d.times["Imsak"],s.twelveHour),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                         Text(formatTime(d.times["Fajr"],s.twelveHour),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                         Text(formatTime(d.times["Maghrib"],s.twelveHour),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
