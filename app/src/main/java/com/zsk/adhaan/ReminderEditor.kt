@@ -133,3 +133,28 @@ fun ReminderPermissions() {
             .getString("status", "Save your place to schedule reminders") ?: ""
     )
 }
+
+@Composable
+fun NotificationPermissionOnboarding() {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("permission-prompts", Context.MODE_PRIVATE)
+    }
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) enqueueRefresh(context)
+        }
+    LaunchedEffect(Unit) {
+        if (
+            Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED &&
+                !preferences.getBoolean("notification-onboarding-shown", false)
+        ) {
+            preferences.edit().putBoolean("notification-onboarding-shown", true).apply()
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}

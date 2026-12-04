@@ -79,6 +79,7 @@ fun AdhaanApp(
                 activity.window.navigationBarColor = background.toArgb()
             }
         }
+        NotificationPermissionOnboarding()
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
