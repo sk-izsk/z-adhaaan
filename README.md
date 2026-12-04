@@ -71,7 +71,7 @@ For a fresh independent fork only, generate your own key using `keytool`, then c
 ./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
 ```
 
-Output: `dist/z-adhaan-0.1.1.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+Output: `dist/z-adhaan-0.1.2.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
 
 ## Verification
 
@@ -82,3 +82,7 @@ Built with help from AI tools. Review calculations and report problems before de
 ## 0.1.1 preview changes
 
 Place suggestions appear while typing, after a short debounce. The app asks for notification permission once on first launch; after a permanent denial, the explicit permission button opens Android settings. Widgets now read live preferences from Glance state, render locally cached calendars first, and fetch separately per widget. Saving widget settings does not wait for the network. Refreshing keeps correctly dated saved rows visible, and stale states remain labeled. Widget typography is larger and uses Material icon controls instead of tiny text actions. Ramadan uses the same rounded-card hierarchy as the prayer screen. Forbidden-time precautions appear as amber warning rows inside the daily timetable, after sunrise and before Dhuhr/Maghrib.
+
+## 0.1.2 widget refinement
+
+Widgets use flat table rows and subtle dividers, with only the current prayer/day highlighted. Ramadan has one shared Date/Sehri/Iftar header instead of repeating labels on each card. Prayer mode has a compact next-prayer line; Ramadan mode omits that unrelated summary. Row spacing adapts to widget height. App screens and the cache/preference behavior are unchanged.

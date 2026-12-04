@@ -21,3 +21,5 @@ These are pending because no Android device or emulator is connected to the buil
 - Reconfigure an existing widget while offline: place/mode/year/theme must change without waiting for HTTP. Change app 12/24-hour format and theme; verify the widget follows unless its appearance is explicitly overridden.
 - Switch between cached and uncached places; old-place times must never appear beneath the new-place heading. Refresh with existing data and verify it stays visible while updating.
 - Review the larger widget and Ramadan day cards at multiple widths, large text settings, light/dark/AMOLED, and confirm amber forbidden-time rows are interleaved with prayers and say Active now only during their actual local-time window.
+
+- 0.1.2: compare against the supplied One UI screenshots. Verify flat rows with a single current-row highlight, shared Ramadan column headings, AM/PM visibility at narrow widths, and scroll/tap behavior in all three widget modes.
