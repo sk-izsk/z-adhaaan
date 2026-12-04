@@ -14,11 +14,11 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - name: Install Android SDK
         run: |
-          printf 'y\n%.0s' {1..50} | sdkmanager --licenses > /dev/null
-          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'
+          printf 'y\n%.0s' {1..50} | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
       - name: Build, test and lint
         run: ./scripts/build-apk.sh :app:testDebugUnitTest :app:lintDebug
       - uses: actions/upload-artifact@v4
