@@ -247,22 +247,8 @@ class PrayerRepository(private val dao: CacheDao) {
             // Resolve actual Gregorian/Hijri mapping, including years with two Ramadan starts.
             val annual = getJson("https://api.aladhan.com/v1/calendar/$year?${params(p)}")
             check(annual.optInt("code") == 200) { "Future calendar unavailable" }
-            val data = annual.getJSONObject("data")
-            val all =
-                data
-                    .keys()
-                    .asSequence()
-                    .flatMap { keyMonth ->
-                        val a = data.getJSONArray(keyMonth)
-                        (0 until a.length()).map { a.getJSONObject(it) }.asSequence()
-                    }
-                    .toList()
-            val mapped = parseAladhan(JSONObject().put("code", 200).put("data", JSONArray(all)))
-            val years =
-                mapped
-                    .filter { it.date.year == year && it.hijriMonth == 9 && it.hijriDay == 1 }
-                    .map { it.hijriYear }
-                    .distinct()
+            val mapped = parseAnnualAladhan(annual)
+            val years = ramadanYearsStartingIn(mapped, year)
             check(years.isNotEmpty()) { "Provider did not identify Ramadan in this year" }
             val raw = JSONArray()
             for (hy in years) {
@@ -297,3 +283,24 @@ class PrayerRepository(private val dao: CacheDao) {
         }
     }
 }
+
+fun parseAnnualAladhan(root: JSONObject): List<PrayerDay> {
+    check(root.optInt("code") == 200) { "Annual calendar unavailable" }
+    val months = root.getJSONObject("data")
+    val all =
+        months
+            .keys()
+            .asSequence()
+            .flatMap { key ->
+                val a = months.getJSONArray(key)
+                (0 until a.length()).map { a.getJSONObject(it) }.asSequence()
+            }
+            .toList()
+    return parseAladhan(JSONObject().put("code", 200).put("data", JSONArray(all)))
+}
+
+fun ramadanYearsStartingIn(days: List<PrayerDay>, year: Int) =
+    days
+        .filter { it.date.year == year && it.hijriMonth == 9 && it.hijriDay == 1 }
+        .map { it.hijriYear }
+        .distinct()

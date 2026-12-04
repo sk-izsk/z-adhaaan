@@ -68,6 +68,12 @@ class CalendarTest {
     }
 
     @Test
+    fun gregorian2030ContainsTwoRamadanStarts() {
+        val days = parseAnnualAladhan(fixture("aladhan-2030"))
+        assertEquals(listOf(1451, 1452), ramadanYearsStartingIn(days, 2030))
+    }
+
+    @Test
     fun singularOrInvalidCompassOrigin() {
         assertNull(bearingToKaaba(21.422487, 39.826206))
         assertNull(bearingToKaaba(Double.NaN, 0.0))
