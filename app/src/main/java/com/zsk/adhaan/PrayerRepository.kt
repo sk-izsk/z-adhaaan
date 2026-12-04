@@ -98,7 +98,7 @@ class PrayerRepository(private val dao: CacheDao) {
     private val mutex = Mutex()
 
     private fun params(p: Place) =
-        "latitude=${p.latitude}&longitude=${p.longitude}&method=${p.method}&school=${p.school}&latitudeAdjustmentMethod=${p.highLatitude}&tune=${p.offsets}"
+        "latitude=${p.latitude}&longitude=${p.longitude}&method=${p.method}&school=${p.school}&latitudeAdjustmentMethod=${p.highLatitude}&tune=${p.offsets}&timezonestring=${URLEncoder.encode(p.timezone, "UTF-8")}"
 
     private fun cacheKey(p: Place, kind: String) =
         "${p.provider}/${p.latitude}/${p.longitude}/${p.timezone}/${p.method}/${p.school}/${p.highLatitude}/${p.offsets}/${p.myQuranId}/$kind"

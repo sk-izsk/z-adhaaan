@@ -10,8 +10,8 @@ class AppGraph private constructor(private val application: android.app.Applicat
     val repository = PrayerRepository(database.cache())
     val scheduler = ReminderScheduler(application, this)
 
-    fun changed() {
-        enqueueRefresh(application)
+    fun changed(freshCalendars: Boolean = false) {
+        enqueueRefresh(application, freshCalendars)
     }
 
     companion object {

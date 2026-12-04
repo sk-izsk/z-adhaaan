@@ -164,10 +164,18 @@ fun AdhaanApp(
                                 settings,
                                 graph.repository,
                                 onRamadan = { tab = 1 },
-                                onCalendarChanged = { graph.changed() },
+                                onCalendarChanged = { graph.changed(true) },
                                 initialDate = initialDate,
                             )
-                        else RamadanScreen(p, settings, graph.repository, initialYear, initialDate)
+                        else
+                            RamadanScreen(
+                                p,
+                                settings,
+                                graph.repository,
+                                initialYear,
+                                initialDate,
+                                onCalendarChanged = { graph.changed(true) },
+                            )
                     }
                 } else
                     when (tab) {

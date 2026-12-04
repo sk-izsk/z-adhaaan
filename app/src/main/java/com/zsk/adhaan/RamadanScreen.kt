@@ -26,11 +26,13 @@ fun RamadanScreen(
     repository: PrayerRepository,
     initialYear: Int? = null,
     initialDate: LocalDate? = null,
+    onCalendarChanged: () -> Unit = {},
 ) {
     val now by rememberNow()
     val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
     var year by remember(p.id) { mutableIntStateOf(initialYear ?: today.year) }
     var refresh by remember { mutableIntStateOf(0) }
+    var handledRefresh by remember(p.id) { mutableIntStateOf(0) }
     var data by remember(p, year) { mutableStateOf<CalendarData?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -38,10 +40,13 @@ fun RamadanScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     LaunchedEffect(p, year, refresh) {
+        val force = refresh > handledRefresh
+        handledRefresh = refresh
         loading = true
         error = null
         try {
-            data = repository.ramadanAdjusted(p, year, refresh > 0)
+            data = repository.ramadanAdjusted(p, year, force)
+            if (force) onCalendarChanged()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             error = e.message ?: "Ramadan unavailable"

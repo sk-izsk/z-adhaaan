@@ -29,7 +29,7 @@ class ReminderScheduler(private val context: Context, private val graph: AppGrap
     private fun intent(key: String) =
         Intent(context, ReminderReceiver::class.java).setData(Uri.parse("zadhaan://reminder/$key"))
 
-    suspend fun rebuild() = mutex.withLock {
+    suspend fun rebuild(freshCalendars: Boolean = false) = mutex.withLock {
         val s = graph.store.current()
         val now = Instant.now()
         val events = mutableListOf<ReminderEvent>()
@@ -37,10 +37,12 @@ class ReminderScheduler(private val context: Context, private val graph: AppGrap
         for (p in s.places.filter { it.reminders || it.sehriReminder || it.iftarReminder }) {
             try {
                 val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
-                val data = graph.repository.around(p, today)
+                val data = graph.repository.around(p, today, freshCalendars)
                 val extras =
                     if (YearMonth.from(today.plusDays(2)) != YearMonth.from(today))
-                        graph.repository.month(p, YearMonth.from(today.plusDays(2))).days
+                        graph.repository
+                            .month(p, YearMonth.from(today.plusDays(2)), freshCalendars)
+                            .days
                     else emptyList()
                 events += reminderEvents(p, (data.days + extras).distinctBy { it.date }, now)
                 if (data.stale) failures.add("${p.name}: using cached timetable")
@@ -174,7 +176,7 @@ class ReminderReceiver : BroadcastReceiver() {
                                 )
                                 .build()
                         if (NotificationManagerCompat.from(context).areNotificationsEnabled())
-                            manager.notify((intent.dataString ?: "").hashCode(), n)
+                            manager.notify(intent.dataString, 0, n)
                     }
                 } finally {
                     result.finish()
@@ -189,7 +191,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result =
         try {
             val graph = AppGraph.get(applicationContext)
-            graph.scheduler.rebuild()
+            graph.scheduler.rebuild(inputData.getBoolean("fresh", false))
             val widgetManager = android.appwidget.AppWidgetManager.getInstance(applicationContext)
             widgetManager.installedProviders
                 .filter { it.provider.packageName == applicationContext.packageName }
@@ -207,6 +209,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 }
             Result.success()
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Result.retry()
         }
 }
@@ -227,12 +230,14 @@ class RecoveryReceiver : BroadcastReceiver() {
     }
 }
 
-fun enqueueRefresh(context: Context) {
+fun enqueueRefresh(context: Context, freshCalendars: Boolean = false) {
     WorkManager.getInstance(context)
         .enqueueUniqueWork(
             "calendar-rebuild",
             ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<RefreshWorker>().build(),
+            OneTimeWorkRequestBuilder<RefreshWorker>()
+                .setInputData(workDataOf("fresh" to freshCalendars))
+                .build(),
         )
 }
 

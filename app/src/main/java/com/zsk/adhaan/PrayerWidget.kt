@@ -371,6 +371,7 @@ class WidgetAction : ActionCallback {
                     }
             }
         }
+        if (parameters[actionKey] == "refresh") enqueueRefresh(context)
         PrayerWidget().update(context, glanceId)
     }
 }

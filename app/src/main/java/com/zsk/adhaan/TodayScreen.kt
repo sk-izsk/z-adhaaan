@@ -40,17 +40,20 @@ fun TodayScreen(
         remember(p.id) { mutableStateOf(initialDate == null || initialDate == today) }
     LaunchedEffect(today) { if (followingToday) selected = today }
     var refresh by remember { mutableIntStateOf(0) }
+    var handledRefresh by remember(p.id) { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var calendar by remember(p) { mutableStateOf<CalendarData?>(null) }
     var live by remember(p) { mutableStateOf<CalendarData?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(p, selected, today, refresh) {
+        val force = refresh > handledRefresh
+        handledRefresh = refresh
         loading = true
         error = null
         try {
-            live = repository.around(p, today, refresh > 0)
-            calendar = if (selected == today) live else repository.around(p, selected, refresh > 0)
-            if (refresh > 0) onCalendarChanged()
+            live = repository.around(p, today, force)
+            calendar = if (selected == today) live else repository.around(p, selected, force)
+            if (force) onCalendarChanged()
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             error = e.message ?: "Calendar unavailable"
