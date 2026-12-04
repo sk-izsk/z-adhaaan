@@ -81,6 +81,20 @@ class ReminderTest {
     }
 
     @Test
+    fun sameTriggerWithDifferentCutoffsKeepsAccurateEventTimes() {
+        val events =
+            reminderEvents(
+                p.copy(sehriReminder = true, sehriUsesImsak = true, sehriMinutes = 0),
+                listOf(day()),
+                now,
+            )
+        assertEquals(6, events.size)
+        val at = Instant.parse("2027-02-08T10:30:00Z")
+        assertEquals(2, events.count { it.at == at })
+        assertEquals(2, events.filter { it.at == at }.map { it.eventAt }.distinct().size)
+    }
+
+    @Test
     fun fastingAlertsOnlyInRamadan() {
         assertTrue(
             reminderEvents(

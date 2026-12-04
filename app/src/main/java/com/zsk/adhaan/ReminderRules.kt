@@ -13,13 +13,12 @@ data class ReminderEvent(
 fun reminderEvents(p: Place, days: List<PrayerDay>, now: Instant): List<ReminderEvent> {
     val result = mutableListOf<ReminderEvent>()
     days.forEach { day ->
-        val slots = linkedMapOf<Instant, Pair<Instant, MutableList<String>>>()
+        val slots = linkedMapOf<Pair<Instant, Instant>, MutableList<String>>()
         fun add(name: String, at: Instant?, lead: Int) {
             if (at == null) return
             val trigger = at.minusSeconds(lead * 60L)
             if (trigger <= now || trigger > now.plusSeconds(48 * 3600)) return
-            val pair = slots.getOrPut(trigger) { at to mutableListOf() }
-            pair.second.add(name)
+            slots.getOrPut(trigger to at) { mutableListOf() }.add(name)
         }
         if (p.reminders)
             prayerNames
@@ -35,15 +34,16 @@ fun reminderEvents(p: Place, days: List<PrayerDay>, now: Instant): List<Reminder
                 )
             if (p.iftarReminder) add("Iftar", day.instant("Maghrib"), p.iftarMinutes)
         }
-        slots.forEach { (trigger, pair) ->
-            val names = pair.second.distinct().sorted().joinToString(" / ")
+        slots.forEach { (times, namesList) ->
+            val (trigger, eventAt) = times
+            val names = namesList.distinct().sorted().joinToString(" / ")
             result.add(
                 ReminderEvent(
-                    "${p.id}/${day.date}/${trigger.epochSecond}",
+                    "${p.id}/${day.date}/${trigger.epochSecond}/${eventAt.epochSecond}",
                     p.id,
                     names,
                     trigger,
-                    pair.first,
+                    eventAt,
                 )
             )
         }
