@@ -33,15 +33,21 @@ fun widgetOptions(context: Context, id: Int, state: Preferences): WidgetOptions 
 }
 
 suspend fun saveWidgetOptions(context: Context, id: GlanceId, options: WidgetOptions) {
+    val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
     updateAppWidgetState(context, id) { state ->
+        val previous = widgetOptions(context, widgetId, state)
+        val changedData = previous.copy(theme = options.theme) != options
         options.placeId?.let { state[WidgetKeys.place] = it }
         state[WidgetKeys.mode] = options.mode
         state[WidgetKeys.year] = options.year
         state[WidgetKeys.theme] = options.theme
-        state.remove(WidgetKeys.error)
-        // Invalidate the old fetch even before its replacement worker starts.
-        state[WidgetKeys.request] = UUID.randomUUID().toString()
-        state[WidgetKeys.refreshing] = false
+        if (changedData) {
+            state.remove(WidgetKeys.error)
+            // Data changes invalidate old work; appearance changes preserve in-flight fetches.
+            state[WidgetKeys.request] = UUID.randomUUID().toString()
+            state[WidgetKeys.refreshing] = false
+        }
+        state[WidgetKeys.version] = (state[WidgetKeys.version] ?: 0L) + 1L
     }
     PrayerWidget().update(context, id)
 }

@@ -46,7 +46,7 @@ class PrayerWidget : GlanceAppWidget() {
             val identity = place?.let { options.dataIdentity(it, now) } ?: "unconfigured"
             val version = state[WidgetKeys.version] ?: 0L
             val refreshing = state[WidgetKeys.refreshing] ?: false
-            val requested = remember { mutableSetOf<String>() }
+            val requested = remember(identity) { mutableSetOf<String>() }
             val loaded by
                 produceState(WidgetSnapshot(identity, loading = true), identity, version) {
                     if (place == null) {
