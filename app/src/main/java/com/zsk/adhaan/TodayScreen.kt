@@ -16,7 +16,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 @Composable fun rememberNow():State<Instant> = produceState(Instant.now()) { while(true) { value=Instant.now();delay(10000) } }
-@Composable fun TodayScreen(p:Place,s:Settings,repository:PrayerRepository,onRamadan:()->Unit) {
+@Composable fun TodayScreen(p:Place,s:Settings,repository:PrayerRepository,onRamadan:()->Unit,onCalendarChanged:()->Unit={}) {
     val now by rememberNow();val today=now.atZone(ZoneId.of(p.timezone)).toLocalDate()
     var selected by remember(p.id) { mutableStateOf(today) }
     var followingToday by remember(p.id) { mutableStateOf(true) }
@@ -24,7 +24,7 @@ import java.time.format.DateTimeFormatter
     var refresh by remember { mutableIntStateOf(0) };var loading by remember { mutableStateOf(true) };var calendar by remember(p) { mutableStateOf<CalendarData?>(null) };var live by remember(p) { mutableStateOf<CalendarData?>(null) };var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(p,selected,today,refresh) {
         loading=true;error=null
-        try { live=repository.around(p,today,refresh>0);calendar=if(selected==today) live else repository.around(p,selected,refresh>0) }
+        try { live=repository.around(p,today,refresh>0);calendar=if(selected==today) live else repository.around(p,selected,refresh>0);if(refresh>0) onCalendarChanged() }
         catch(e:Exception) { if(e is CancellationException) throw e; error=e.message ?: "Calendar unavailable";calendar=null }
         finally { loading=false }
     }
