@@ -139,8 +139,8 @@ fun RamadanScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             RamadanEventTime(
-                                "Sehri · Fajr",
-                                featured.times["Fajr"],
+                                if (p.sehriUsesImsak) "Sehri · Imsak" else "Sehri · Fajr",
+                                featured.times[if (p.sehriUsesImsak) "Imsak" else "Fajr"],
                                 s.twelveHour,
                                 Icons.Outlined.WbTwilight,
                                 Modifier.weight(1f),
@@ -247,8 +247,8 @@ fun RamadanScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             RamadanEventTime(
-                                "Sehri · Fajr",
-                                d.times["Fajr"],
+                                if (p.sehriUsesImsak) "Sehri · Imsak" else "Sehri · Fajr",
+                                d.times[if (p.sehriUsesImsak) "Imsak" else "Fajr"],
                                 s.twelveHour,
                                 Icons.Outlined.WbTwilight,
                                 Modifier.weight(1f),
@@ -262,14 +262,17 @@ fun RamadanScreen(
                                 true,
                             )
                         }
-                        if (d.times["Imsak"] != null)
+                        if (d.times[if (p.sehriUsesImsak) "Fajr" else "Imsak"] != null)
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                SmallText("Imsak · precautionary")
+                                SmallText(if (p.sehriUsesImsak) "Fajr" else "Imsak · precautionary")
                                 Text(
-                                    formatTime(d.times["Imsak"], s.twelveHour),
+                                    formatTime(
+                                        d.times[if (p.sehriUsesImsak) "Fajr" else "Imsak"],
+                                        s.twelveHour,
+                                    ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
