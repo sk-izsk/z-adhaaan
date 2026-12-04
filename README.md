@@ -14,7 +14,7 @@ An ad-free native Android app for prayer times, Ramadan calendars, Qibla directi
 - Prayer, Sehri and Iftar reminders with per-place controls and configurable lead times. Exact timing requires Android's Alarms & reminders access; otherwise scheduling is approximate.
 - Qibla compass using north-referenced sensors, magnetic-declination correction, foreground location, calibration status and saved-place bearing previews. No background location tracking.
 - Resizable, vertically scrollable widgets with prayer/Ramadan/combined modes, place switching, refresh and independent per-widget settings.
-- System, light, dark and AMOLED themes. AMOLED uses a true-black page background; widgets offer a separate black-background choice.
+- System, light, dark and AMOLED themes. AMOLED uses a true-black page background; widgets follow the app theme by default and offer independent light, dark and AMOLED overrides.
 
 Starting settings match the supplied app settings screenshot: ISNA, Standard Asr, angle-based high-latitude adjustment and zero prayer offsets. A place must still be selected; the app does not assume which Westmount you mean.
 
@@ -22,11 +22,11 @@ Starting settings match the supplied app settings screenshot: ISNA, Standard Asr
 
 Download the signed preview APK from the repository's prerelease or use the link in the feature PR. Transfer it to your phone and open it, allowing installation from your file manager if Android asks.
 
-1. Open **Places → Add a place**, search your city and choose a result. Save it. Advanced calculation settings and reminders are on the same editor.
+1. Open **Places → Add a place**, type at least two letters and choose a city suggestion. Save it. Advanced calculation settings and reminders are on the same editor.
 2. Open **Today**, swipe between places and use the arrows to browse dates. **Ramadan** offers year navigation and a copyable table.
-3. In a place's editor, enable the prayer/fasting alerts you want. Allow notifications and precise reminders when offered. Notification sound can be changed in Android's notification settings.
+3. Allow notifications when asked on first launch (Android 13+). In a place's editor, enable the prayer/fasting alerts you want. Allow notifications and precise reminders when offered. Notification sound can be changed in Android's notification settings.
 4. Open **Qibla → Use current location**. Hold the phone flat and away from magnetic accessories/metal. A low-accuracy compass prompts calibration. A saved-place preview is a numeric bearing for that place, not physical guidance at your current position.
-5. Add the **Z Adhaan** widget from your launcher's widget picker. Configure its place, mode, year and background. Resize in either dimension and scroll vertically. Tap the table heading to cycle modes, arrows to change place, or **Edit** to reconfigure.
+5. Add the **Z Adhaan** widget from your launcher's widget picker. Configure its place, mode, year and appearance. Resize in either dimension and scroll vertically. Tap the table heading to cycle modes, arrows to change place, or **Edit** to reconfigure.
 6. Open **Settings → Theme → AMOLED** for the black theme.
 
 This preview needs physical-device validation for compass accuracy, launcher resizing and locked-screen/Doze notification delivery. Android force-stop and device background restrictions can prevent updates or alerts. There is no full-screen alarm/adhan audio player in this version; reminders use normal Android notifications with system-configurable sound.
@@ -71,10 +71,14 @@ For a fresh independent fork only, generate your own key using `keytool`, then c
 ./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
 ```
 
-Output: `dist/z-adhaan-0.1.0.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+Output: `dist/z-adhaan-0.1.1.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
 
 ## Verification
 
 Unit tests cover real API response parsing, timezone/DST conversion, sunrise exclusion, after-Isha rollover, missing data, two Ramadan starts in 2030, compass bearings/wraparound, configurable precaution windows and reminder cutoff/deduplication rules. See [device test checklist](docs/DEVICE-TESTING.md) for checks requiring Android hardware.
 
 Built with help from AI tools. Review calculations and report problems before depending on the preview for reminders.
+
+## 0.1.1 preview changes
+
+Place suggestions appear while typing, after a short debounce. The app asks for notification permission once on first launch; after a permanent denial, the explicit permission button opens Android settings. Widgets now read live preferences from Glance state, render locally cached calendars first, and fetch separately per widget. Saving widget settings does not wait for the network. Refreshing keeps correctly dated saved rows visible, and stale states remain labeled. Widget typography is larger and uses Material icon controls instead of tiny text actions. Ramadan uses the same rounded-card hierarchy as the prayer screen. Forbidden-time precautions appear as amber warning rows inside the daily timetable, after sunrise and before Dhuhr/Maghrib.

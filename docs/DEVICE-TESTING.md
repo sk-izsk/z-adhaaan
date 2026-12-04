@@ -13,3 +13,11 @@ These are pending because no Android device or emulator is connected to the buil
 - Open Qibla, grant approximate then precise location, rotate through north and change portrait/landscape. Compare against a trusted compass outside, away from metal. Check calibration status, permission denial, location failure and a device without a magnetometer.
 - Add two widgets with different places/modes/years. Resize narrow/short and wide/tall; scroll all Ramadan rows, switch mode/place, refresh and test deep links. Repeat on a second launcher if available.
 - Test system/light/dark/AMOLED appearance, large text, TalkBack, long city names and edge-to-edge insets.
+
+## Follow-up preview checks
+
+- Upgrade over 0.1.0 without uninstalling. Confirm the notification prompt appears when permission is missing, denial is respected on later launches, and the explicit settings action works after permanent denial.
+- Type a city name slowly and quickly; suggestions should update after a short pause. Clear the field or switch provider and verify old suggestions disappear. Select a result and ensure it does not immediately reopen suggestions.
+- Reconfigure an existing widget while offline: place/mode/year/theme must change without waiting for HTTP. Change app 12/24-hour format and theme; verify the widget follows unless its appearance is explicitly overridden.
+- Switch between cached and uncached places; old-place times must never appear beneath the new-place heading. Refresh with existing data and verify it stays visible while updating.
+- Review the larger widget and Ramadan day cards at multiple widths, large text settings, light/dark/AMOLED, and confirm amber forbidden-time rows are interleaved with prayers and say Active now only during their actual local-time window.

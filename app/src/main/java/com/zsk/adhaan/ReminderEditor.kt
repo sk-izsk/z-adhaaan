@@ -97,7 +97,16 @@ fun ReminderPermissions() {
                     ContextCompat.checkSelfPermission(
                         context,
                         Manifest.permission.POST_NOTIFICATIONS,
-                    ) != PackageManager.PERMISSION_GRANTED
+                    ) != PackageManager.PERMISSION_GRANTED &&
+                    (!context
+                        .getSharedPreferences("permission-prompts", Context.MODE_PRIVATE)
+                        .getBoolean("notification-onboarding-shown", false) ||
+                        (context as? android.app.Activity)?.let {
+                            androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                                it,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            )
+                        } == true)
             )
                 permission.launch(Manifest.permission.POST_NOTIFICATIONS)
             else
