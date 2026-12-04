@@ -158,6 +158,22 @@ fun TodayScreen(
                     )
                     SmallText(day.hijriLabel)
                     displayNames.forEach { name ->
+                        val before =
+                            when (name) {
+                                "Dhuhr" ->
+                                    windows.firstOrNull { it.label == "Before Dhuhr precaution" }
+                                "Maghrib" ->
+                                    windows.firstOrNull { it.label == "Before sunset precaution" }
+                                else -> null
+                            }
+                        before?.let {
+                            ForbiddenTimeRow(
+                                it,
+                                day.timezone,
+                                s.twelveHour,
+                                selected == today && it.contains(now),
+                            )
+                        }
                         val highlight =
                             selected == today &&
                                 latest?.name == name &&
@@ -203,55 +219,31 @@ fun TodayScreen(
                                 )
                             }
                         }
+                        if (name == "Sunrise")
+                            windows
+                                .firstOrNull { it.label == "Sunrise precaution" }
+                                ?.let {
+                                    ForbiddenTimeRow(
+                                        it,
+                                        day.timezone,
+                                        s.twelveHour,
+                                        selected == today && it.contains(now),
+                                    )
+                                }
                     }
+                    var showPrecautionDetails by remember { mutableStateOf(false) }
+                    TextButton({ showPrecautionDetails = !showPrecautionDetails }) {
+                        Text("About forbidden-time precautions")
+                    }
+                    if (showPrecautionDetails)
+                        SmallText(
+                            "Editable precaution windows: ${p.sunriseMinutes} min after sunrise, ${p.noonMinutes} min before Dhuhr (noon proxy), ${p.sunsetMinutes} min before sunset. These are estimates, not exact religious boundaries. Adjust in Places → Edit."
+                        )
                     TextButton(onRamadan) {
                         Icon(Icons.Outlined.CalendarMonth, null)
                         Spacer(Modifier.width(8.dp))
                         Text("Ramadan timetable")
                     }
-                }
-            }
-        if (day != null)
-            item {
-                var expanded by remember { mutableStateOf(false) }
-                GlassCard {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Forbidden-time precautions",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        IconAction(
-                            if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            "Show precaution windows",
-                        ) {
-                            expanded = !expanded
-                        }
-                    }
-                    windows.forEach { w ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                w.label,
-                                Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            Text(
-                                "${formatTime(w.start.atZone(ZoneId.of(day.timezone)).toLocalTime(),s.twelveHour)}–${formatTime(w.end.atZone(ZoneId.of(day.timezone)).toLocalTime(),s.twelveHour)}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                    if (expanded)
-                        SmallText(
-                            "These are editable precaution windows: ${p.sunriseMinutes} min after sunrise, ${p.noonMinutes} min before Dhuhr (noon proxy), ${p.sunsetMinutes} min before sunset. They are estimates, not exact religious boundaries. Other restrictions depend on prayer type and tradition. Adjust in Places → Edit."
-                        )
                 }
             }
         calendar?.let {
