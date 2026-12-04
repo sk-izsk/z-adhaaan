@@ -24,6 +24,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+        manifestPlaceholders["appLabel"] = "Z Adhaan"
     }
     signingConfigs {
         getByName("debug") {
@@ -41,6 +42,11 @@ android {
             }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            manifestPlaceholders["appLabel"] = "Z Adhaan Debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

@@ -1,6 +1,6 @@
 # Z Adhaan — Android app plan
 
-Status: planning; implementation has not started.
+Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 20 unit tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
 
 ## Product
 
@@ -68,7 +68,7 @@ Technical references: https://developer.android.com/develop/sensors-and-location
 ## Providers and data integrity
 
 - Begin with Aladhan, matching the reviewed workflow behavior.
-- Select and validate a second independent API before calling multi-provider support complete. Compare coverage, calendar endpoints, future-year support, authentication, usage terms, rate limits and timezone metadata. The second service is not yet chosen.
+- Select and validate a second independent API before calling multi-provider support complete. Compare coverage, calendar endpoints, future-year support, authentication, usage terms, rate limits and timezone metadata. MyQuran v2 is implemented as the second service, with Indonesian city coverage and fixed provider times; this limitation is visible in the UI.
 - Use provider adapters and a capability model. Unsupported calculation methods/calendar years must be explained in the UI. Do not present multiple Aladhan methods as multiple API services.
 - Store calendar data locally with Room, preferences with DataStore. Cache keys include place, provider, calculation settings and date/year.
 - App screens, widgets and reminders read the same normalized data and settings.
@@ -109,11 +109,11 @@ Sources: https://developer.android.com/develop/background-work/services/alarms a
 
 Keep domain models/time calculations independent of Android. Separate data adapters/storage, UI state, widget rendering and scheduling; start with clear packages and extract Gradle modules only when useful. Use coroutines/Flow and lifecycle-aware ViewModels. Inject a clock for deterministic date/time tests.
 
-Follow the reference build scripts' workstation setup after checking installed tools; pin compatible stable dependencies. Supply debug and separately signed release APK scripts, ignored signing secrets, release verification, and output under `dist/`. Android minimum version remains a compatibility decision; API 26 is the initial proposal based on the reference app.
+Follow the reference build scripts' workstation setup after checking installed tools; pin compatible stable dependencies. Supply debug and separately signed release APK scripts, ignored signing secrets, release verification, and output under `dist/`. The implemented minimum Android version is API 26. System/light/dark/AMOLED modes are implemented, with a true-black AMOLED page background.
 
 ## Delivery sequence
 
-1. Start with editable ISNA defaults; research/document forbidden-time boundaries and choose a second API; create Today, Ramadan and widget mockups with realistic long names and times. These research tasks belong to implementation and do not require the user to know their existing app's technical settings.
+1. Implemented editable ISNA defaults and native Compose screens; documented approximate forbidden-time precaution margins and integrated Aladhan plus MyQuran. The user does not need to know the old app's hidden settings.
 2. Establish native app/build setup; implement saved places, Aladhan calendars, local storage, swipe navigation, date navigation and current/next states.
 3. Complete second-provider integration, capability-aware settings, offline/stale states and validated forbidden-time display.
 4. Implement current/future Ramadan tables, local-day highlighting and documented calendar adjustments.
@@ -134,3 +134,7 @@ All requested features remain in scope across these milestones. Completion requi
 - Widget remains usable at supported narrow/short and wide/tall sizes; both timetable modes and deep links work.
 - Reminder denial, reboot recovery, overlapping fasting/prayer events and edits do not cause misleading status or duplicate alerts.
 - Qibla bearing uses the actual/confirmed origin; heading remains correct through north wraparound and display rotation, and unavailable/unreliable sensors never present a falsely confident direction.
+
+## Preview verification
+
+The signed release build, 20 unit tests, release lint and APK signature verification pass. API fixtures and live endpoint checks cover both services, future Ramadan retrieval and 2030's two Ramadan starts. The workstation has no connected Android device or emulator, so compass accuracy, launcher rendering and real alarm delivery remain explicitly pending in `docs/DEVICE-TESTING.md`. The preview APK and feature PR are intended for the user's phone testing; dev is not merged automatically.

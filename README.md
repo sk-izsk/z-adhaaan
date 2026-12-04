@@ -1,5 +1,80 @@
-# z-adhaaan
+# Z Adhaan
 
-Native, ad-free Android prayer times, Ramadan calendars, Qibla compass and widgets.
+An ad-free native Android app for prayer times, Ramadan calendars, Qibla direction and home-screen widgets. Android 8.0 / API 26 or newer. No account or advertising SDK.
 
-Implementation is tracked in [PLAN.md](PLAN.md).
+## Features
+
+- Save, edit, reorder and remove multiple places; swipe between their timetables.
+- Next-prayer countdown, latest-prayer emphasis, city-local clock and Gregorian/Hijri dates.
+- Aladhan worldwide calendars with selectable calculation methods, Standard/Hanafi Asr, high-latitude settings and minute adjustments.
+- Independent MyQuran integration for Indonesian cities with provider-fixed times. Its timezone and coordinates must be confirmed when adding a place because its city lookup does not supply them.
+- Current/future Ramadan calendars, including two Ramadan starts in a Gregorian year; today highlighting, copy and optional local date shifts.
+- Separate Imsak, Fajr and Iftar. Sehri reminders explicitly choose Fajr or provider Imsak.
+- Editable forbidden-time precaution windows, shown as estimates around sunrise, Dhuhr and sunset. Dhuhr is a noon proxy, not an exact solar-transit calculation. The default minute margins are configurable product defaults, not a universal religious ruling.
+- Prayer, Sehri and Iftar reminders with per-place controls and configurable lead times. Exact timing requires Android's Alarms & reminders access; otherwise scheduling is approximate.
+- Qibla compass using north-referenced sensors, magnetic-declination correction, foreground location, calibration status and saved-place bearing previews. No background location tracking.
+- Resizable, vertically scrollable widgets with prayer/Ramadan/combined modes, place switching, refresh and independent per-widget settings.
+- System, light, dark and AMOLED themes. AMOLED uses a true-black page background; widgets offer a separate black-background choice.
+
+Starting settings match the supplied app settings screenshot: ISNA, Standard Asr, angle-based high-latitude adjustment and zero prayer offsets. A place must still be selected; the app does not assume which Westmount you mean.
+
+## Install and try
+
+Download the signed preview APK from the repository's prerelease or use the link in the feature PR. Transfer it to your phone and open it, allowing installation from your file manager if Android asks.
+
+1. Open **Places → Add a place**, search your city and choose a result. Save it. Advanced calculation settings and reminders are on the same editor.
+2. Open **Today**, swipe between places and use the arrows to browse dates. **Ramadan** offers year navigation and a copyable table.
+3. In a place's editor, enable the prayer/fasting alerts you want. Allow notifications and precise reminders when offered. Notification sound can be changed in Android's notification settings.
+4. Open **Qibla → Use current location**. Hold the phone flat and away from magnetic accessories/metal. A low-accuracy compass prompts calibration. A saved-place preview is a numeric bearing for that place, not physical guidance at your current position.
+5. Add the **Z Adhaan** widget from your launcher's widget picker. Configure its place, mode, year and background. Resize in either dimension and scroll vertically. Tap the table heading to cycle modes, arrows to change place, or **Edit** to reconfigure.
+6. Open **Settings → Theme → AMOLED** for the black theme.
+
+This preview needs physical-device validation for compass accuracy, launcher resizing and locked-screen/Doze notification delivery. Android force-stop and device background restrictions can prevent updates or alerts. There is no full-screen alarm/adhan audio player in this version; reminders use normal Android notifications with system-configurable sound.
+
+## Sources, offline behavior and privacy
+
+Prayer dates/times are calculated and can differ from a local mosque or moon-sighting announcement. Check the selected method and local practice. Aladhan uses its own returned Hijri dates. MyQuran prayer times are independent, while Ramadan/Hijri labels for that provider use Android's calculated Umm al-Qura calendar; that distinction stays visible.
+
+Calendar results are stored with their original date, provider, calculation parameters and fetch timestamp. A failed refresh can use an explicitly marked stale cache. Missing dates or times remain unavailable. Providers are never silently swapped. Future-year availability depends on the selected service. Local Ramadan date shifts fetch each displayed Gregorian day's actual prayer times.
+
+Saved settings and caches remain on your device. City search sends the search text to Open-Meteo/GeoNames; calendar requests send the chosen coordinates or city ID and settings to the selected provider, which also sees your public IP. Qibla bearing is computed locally. Foreground location is used only on request. Cloud backup/device transfer is disabled for app data.
+
+- [Aladhan documentation](https://aladhan.com/prayer-times-api)
+- [MyQuran API documentation](https://api.myquran.com/v2/doc)
+- [Open-Meteo / GeoNames city search](https://open-meteo.com/en/docs/geocoding-api), data under CC BY 4.0
+- [Material Design icons](https://github.com/google/material-design-icons), Apache 2.0; [included license](docs/MATERIAL-ICONS-LICENSE.txt)
+- [General source for the three solar-event restrictions](https://sunnah.com/muslim:831). The app's minute margins are estimates rather than values specified by this source.
+
+The Alfred prayer workflow informed calendar behavior; z-qr-alarm informed workstation/build layout. Their application source was not copied into this app. The launcher vector artwork is original.
+
+## Build
+
+The scripts use project-local `.build-tools` caches/temp files, following the workstation's existing Android project. Override these defaults on another machine:
+
+```sh
+export JAVA_HOME='/path/to/jdk17'
+export ANDROID_HOME='/path/to/android-sdk'
+./scripts/build-apk.sh :app:testDebugUnitTest :app:lintDebug
+```
+
+Install the `platforms;android-37.0` and `build-tools;36.0.0` SDK packages. The first build downloads Gradle and Maven dependencies.
+
+Debug output: `dist/z-adhaan-debug.apk`, package `com.zsk.adhaan.debug`. Debug installs separately from the signed preview/release package `com.zsk.adhaan`. CI publishes a debug artifact and test/lint reports for pull requests.
+
+### Release signing
+
+The owner's existing release key is under `.build-tools/z-adhaan-release.p12`, with ignored `keystore.properties`. Keep a secure backup of both; future updates must reuse this key. Never commit signing files or regenerate a replacement for an existing installation.
+
+For a fresh independent fork only, generate your own key using `keytool`, then create root-level `keystore.properties` with `storeFile` (relative to repository root), `storePassword`, `keyAlias`, and `keyPassword`.
+
+```sh
+./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
+```
+
+Output: `dist/z-adhaan-0.1.0.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+
+## Verification
+
+Unit tests cover real API response parsing, timezone/DST conversion, sunrise exclusion, after-Isha rollover, missing data, two Ramadan starts in 2030, compass bearings/wraparound, configurable precaution windows and reminder cutoff/deduplication rules. See [device test checklist](docs/DEVICE-TESTING.md) for checks requiring Android hardware.
+
+Built with help from AI tools. Review calculations and report problems before depending on the preview for reminders.
