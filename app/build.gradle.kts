@@ -1,27 +1,66 @@
 import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
-val releaseProps = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+
+val releaseProps =
+    Properties().apply {
+        rootProject
+            .file("keystore.properties")
+            .takeIf { it.exists() }
+            ?.inputStream()
+            ?.use { load(it) }
+    }
+
 android {
     namespace = "com.zsk.adhaan"
     compileSdk = 37
-    defaultConfig { applicationId = "com.zsk.adhaan"; minSdk = 26; targetSdk = 37; versionCode = 1; versionName = "0.1.0" }
+    defaultConfig {
+        applicationId = "com.zsk.adhaan"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+    }
     signingConfigs {
-        getByName("debug") { storeFile = rootProject.file(".build-tools/debug.keystore"); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" }
-        if (releaseProps.isNotEmpty()) create("release") {
-            storeFile = rootProject.file(releaseProps.getProperty("storeFile")); storePassword = releaseProps.getProperty("storePassword")
-            keyAlias = releaseProps.getProperty("keyAlias"); keyPassword = releaseProps.getProperty("keyPassword")
+        getByName("debug") {
+            storeFile = rootProject.file(".build-tools/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        if (releaseProps.isNotEmpty())
+            create("release") {
+                storeFile = rootProject.file(releaseProps.getProperty("storeFile"))
+                storePassword = releaseProps.getProperty("storePassword")
+                keyAlias = releaseProps.getProperty("keyAlias")
+                keyPassword = releaseProps.getProperty("keyPassword")
+            }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (releaseProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
     }
-    buildTypes { release { isMinifyEnabled = true; isShrinkResources = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); if (releaseProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release") } }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     buildFeatures { compose = true }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
+
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
