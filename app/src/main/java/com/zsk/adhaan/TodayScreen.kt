@@ -31,11 +31,13 @@ fun TodayScreen(
     repository: PrayerRepository,
     onRamadan: () -> Unit,
     onCalendarChanged: () -> Unit = {},
+    initialDate: LocalDate? = null,
 ) {
     val now by rememberNow()
     val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
-    var selected by remember(p.id) { mutableStateOf(today) }
-    var followingToday by remember(p.id) { mutableStateOf(true) }
+    var selected by remember(p.id) { mutableStateOf(initialDate ?: today) }
+    var followingToday by
+        remember(p.id) { mutableStateOf(initialDate == null || initialDate == today) }
     LaunchedEffect(today) { if (followingToday) selected = today }
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }

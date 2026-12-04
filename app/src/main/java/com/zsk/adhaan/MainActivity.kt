@@ -12,10 +12,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -31,6 +33,10 @@ class MainActivity : ComponentActivity() {
                 AppGraph.get(this),
                 intent.getStringExtra("place"),
                 intent.getStringExtra("screen"),
+                intent.getIntExtra("year", 0).takeIf { it in 1900..2100 },
+                intent.getStringExtra("date")?.let {
+                    runCatching { LocalDate.parse(it) }.getOrNull()
+                },
             )
         }
     }
@@ -38,11 +44,17 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AdhaanApp(graph: AppGraph, initialPlace: String?, initialScreen: String?) {
+fun AdhaanApp(
+    graph: AppGraph,
+    initialPlace: String?,
+    initialScreen: String?,
+    initialYear: Int? = null,
+    initialDate: LocalDate? = null,
+) {
     val settings by graph.store.flow.collectAsStateWithLifecycle(initialValue = Settings())
     val scope = rememberCoroutineScope()
-    var tab by remember { mutableIntStateOf(if (initialScreen == "ramadan") 1 else 0) }
-    var showSettings by remember { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(if (initialScreen == "ramadan") 1 else 0) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val pager = rememberPagerState { settings.places.size }
     val place = settings.places.getOrNull(pager.currentPage)
     LaunchedEffect(initialPlace, settings.places.map { it.id }) {
@@ -153,8 +165,9 @@ fun AdhaanApp(graph: AppGraph, initialPlace: String?, initialScreen: String?) {
                                 graph.repository,
                                 onRamadan = { tab = 1 },
                                 onCalendarChanged = { graph.changed() },
+                                initialDate = initialDate,
                             )
-                        else RamadanScreen(p, settings, graph.repository)
+                        else RamadanScreen(p, settings, graph.repository, initialYear, initialDate)
                     }
                 } else
                     when (tab) {

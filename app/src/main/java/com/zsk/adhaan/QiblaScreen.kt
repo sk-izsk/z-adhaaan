@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -37,9 +38,9 @@ fun QiblaScreen(places: List<Place>) {
     val now by rememberNow()
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var origin by remember { mutableStateOf<Location?>(null) }
+    var origin by rememberSaveable { mutableStateOf<Location?>(null) }
     var preview by remember { mutableStateOf<Place?>(null) }
-    var request by remember { mutableIntStateOf(0) }
+    var request by rememberSaveable { mutableIntStateOf(0) }
     var locating by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     val permission =

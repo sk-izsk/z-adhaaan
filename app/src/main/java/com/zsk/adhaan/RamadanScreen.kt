@@ -20,10 +20,16 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 
 @Composable
-fun RamadanScreen(p: Place, s: Settings, repository: PrayerRepository) {
+fun RamadanScreen(
+    p: Place,
+    s: Settings,
+    repository: PrayerRepository,
+    initialYear: Int? = null,
+    initialDate: LocalDate? = null,
+) {
     val now by rememberNow()
     val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
-    var year by remember(p.id) { mutableIntStateOf(today.year) }
+    var year by remember(p.id) { mutableIntStateOf(initialYear ?: today.year) }
     var refresh by remember { mutableIntStateOf(0) }
     var data by remember(p, year) { mutableStateOf<CalendarData?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -47,7 +53,14 @@ fun RamadanScreen(p: Place, s: Settings, repository: PrayerRepository) {
         val index = days.indexOfFirst { it.date == today }
         if (index >= 0) scope.launch { list.animateScrollToItem(index + 2) }
     }
-    LaunchedEffect(data, today) { jump() }
+    var initialJumpDone by remember(p.id) { mutableStateOf(false) }
+    LaunchedEffect(data, today) {
+        if (!initialJumpDone && initialDate != null && days.isNotEmpty()) {
+            val index = days.indexOfFirst { it.date == initialDate }
+            if (index >= 0) list.scrollToItem(index + 2)
+            initialJumpDone = true
+        } else jump()
+    }
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp),

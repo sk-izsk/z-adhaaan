@@ -107,7 +107,9 @@ class PrayerWidget : GlanceAppWidget() {
                             modifier =
                                 GlanceModifier.defaultWeight()
                                     .clickable(
-                                        actionStartActivity(openIntent(context, place.id, mode))
+                                        actionStartActivity(
+                                            openIntent(context, place.id, mode, year)
+                                        )
                                     ),
                             maxLines = 1,
                             style =
@@ -182,7 +184,9 @@ class PrayerWidget : GlanceAppWidget() {
                             style = TextStyle(color = ColorProvider(accent), fontSize = 12.sp),
                             modifier =
                                 GlanceModifier.padding(8.dp)
-                                    .clickable(actionStartActivity(configIntent(context, widgetId))),
+                                    .clickable(
+                                        actionStartActivity(configIntent(context, widgetId))
+                                    ),
                         )
                     }
                     val latest = daily?.let { latestPrayer(it.days, now) }
@@ -204,7 +208,8 @@ class PrayerWidget : GlanceAppWidget() {
                                                     !restricted &&
                                                     !(name == "Fajr" &&
                                                         now >=
-                                                            (day.instant("Sunrise") ?: Instant.MAX)),
+                                                            (day.instant("Sunrise")
+                                                                ?: Instant.MAX)),
                                             )
                                         )
                                     }
@@ -220,6 +225,7 @@ class PrayerWidget : GlanceAppWidget() {
                                             "${if(isToday) "Today · " else ""}${d.hijriDay} · ${d.date.monthValue}/${d.date.dayOfMonth}",
                                             "${formatTime(d.times[if(place.sehriUsesImsak) "Imsak" else "Fajr"],settings.twelveHour)} / ${formatTime(d.times["Maghrib"],settings.twelveHour)}",
                                             isToday,
+                                            d.date.toString(),
                                         )
                                     )
                                 }
@@ -235,7 +241,11 @@ class PrayerWidget : GlanceAppWidget() {
                                             openIntent(
                                                 context,
                                                 place.id,
-                                                if (row.id.startsWith("r-")) "ramadan" else "prayer",
+                                                if (row.id.startsWith("r-") || row.id == "heading")
+                                                    "ramadan"
+                                                else "prayer",
+                                                year,
+                                                row.date,
                                             )
                                         )
                                     )
@@ -286,18 +296,32 @@ class PrayerWidget : GlanceAppWidget() {
     }
 }
 
-data class WidgetRow(val id: String, val label: String, val value: String, val highlight: Boolean)
+data class WidgetRow(
+    val id: String,
+    val label: String,
+    val value: String,
+    val highlight: Boolean,
+    val date: String? = null,
+)
 
 fun configIntent(context: Context, id: Int) =
     Intent(context, WidgetConfigActivity::class.java)
         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
         .setData(Uri.parse("zadhaan://widget/$id"))
 
-fun openIntent(context: Context, place: String, mode: String) =
+fun openIntent(
+    context: Context,
+    place: String,
+    mode: String,
+    year: Int? = null,
+    date: String? = null,
+) =
     Intent(context, MainActivity::class.java)
         .putExtra("place", place)
         .putExtra("screen", if (mode == "ramadan") "ramadan" else "today")
-        .setData(Uri.parse("zadhaan://open/$place/$mode"))
+        .putExtra("year", year ?: 0)
+        .putExtra("date", date)
+        .setData(Uri.parse("zadhaan://open/$place/$mode/${year ?: 0}/${date ?: "today"}"))
 
 class WidgetAction : ActionCallback {
     override suspend fun onAction(
