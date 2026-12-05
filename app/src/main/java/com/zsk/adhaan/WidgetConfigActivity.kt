@@ -12,9 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.time.LocalDate
@@ -34,17 +31,8 @@ class WidgetConfigActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
-            val glanceId = GlanceAppWidgetManager(this@WidgetConfigActivity).getGlanceIdBy(id)
-            val options =
-                widgetOptions(
-                    this@WidgetConfigActivity,
-                    id,
-                    getAppWidgetState(
-                        this@WidgetConfigActivity,
-                        PreferencesGlanceStateDefinition,
-                        glanceId,
-                    ),
-                )
+            val compact = NativeWidgets.isCompact(this@WidgetConfigActivity, id)
+            val options = readWidgetOptions(this@WidgetConfigActivity, id)
             val graph = AppGraph.get(this@WidgetConfigActivity)
             setContent {
                 val settings by
@@ -65,7 +53,8 @@ class WidgetConfigActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             Text(
-                                "Your home-screen timetable",
+                                if (compact) "Your compact widget"
+                                else "Your home-screen timetable",
                                 style = MaterialTheme.typography.headlineMedium,
                             )
                             if (settings.places.isEmpty()) {
@@ -87,21 +76,33 @@ class WidgetConfigActivity : ComponentActivity() {
                                     place = it
                                 }
                                 Choice(
-                                    "Tables",
-                                    mapOf(
-                                        "prayer" to "Prayer times",
-                                        "ramadan" to "Ramadan",
-                                        "combined" to "Both tables",
-                                    )[mode] ?: mode,
-                                    listOf(
-                                        "prayer" to "Prayer times",
-                                        "ramadan" to "Ramadan",
-                                        "combined" to "Both tables",
-                                    ),
+                                    if (compact) "Show" else "Tables",
+                                    (if (compact)
+                                        mapOf(
+                                            "prayer" to "Next namaz",
+                                            "ramadan" to "Today's Sehri & Iftar",
+                                        )
+                                    else
+                                        mapOf(
+                                            "prayer" to "Prayer times",
+                                            "ramadan" to "Ramadan",
+                                            "combined" to "Both tables",
+                                        ))[mode] ?: mode,
+                                    if (compact)
+                                        listOf(
+                                            "prayer" to "Next namaz",
+                                            "ramadan" to "Today's Sehri & Iftar",
+                                        )
+                                    else
+                                        listOf(
+                                            "prayer" to "Prayer times",
+                                            "ramadan" to "Ramadan",
+                                            "combined" to "Both tables",
+                                        ),
                                 ) {
                                     mode = it
                                 }
-                                if (mode != "prayer")
+                                if (!compact && mode != "prayer")
                                     Choice(
                                         "Ramadan year",
                                         if (year == 0) "Current year for this place"
@@ -130,7 +131,10 @@ class WidgetConfigActivity : ComponentActivity() {
                                     "Clock format and Sehri cutoff follow your app and place settings. Saved times appear first; refresh runs in the background."
                                 )
                                 SmallText(
-                                    "Resize for more rows. Tap the table label to switch modes, or the arrows to change place."
+                                    if (compact)
+                                        "A small glance at the next prayer or today's fasting times. Tap it to open the app."
+                                    else
+                                        "Resize for more rows. Tap the table label to switch modes, or the arrows to change place."
                                 )
                                 Button(
                                     onClick = {
@@ -142,8 +146,13 @@ class WidgetConfigActivity : ComponentActivity() {
                                                 try {
                                                     saveWidgetOptions(
                                                         this@WidgetConfigActivity,
-                                                        glanceId,
-                                                        WidgetOptions(place, mode, year, theme),
+                                                        id,
+                                                        WidgetOptions(
+                                                            place,
+                                                            mode,
+                                                            if (compact) 0 else year,
+                                                            theme,
+                                                        ),
                                                     )
                                                     setResult(
                                                         RESULT_OK,

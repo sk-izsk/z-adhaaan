@@ -2,7 +2,7 @@
  android:minWidth="250dp" android:minHeight="300dp"
  android:minResizeWidth="180dp" android:minResizeHeight="180dp"
  android:resizeMode="horizontal|vertical" android:updatePeriodMillis="1800000"
- android:initialLayout="@layout/glance_default_loading_layout"
+ android:initialLayout="@layout/widget_table"
  android:configure="com.zsk.adhaan.WidgetConfigActivity"
  android:widgetFeatures="reconfigurable" android:widgetCategory="home_screen"
  android:description="@string/widget_description" />

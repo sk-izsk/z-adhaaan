@@ -95,7 +95,7 @@ fun parseMyQuran(root: JSONObject, zone: String): List<PrayerDay> {
 }
 
 class PrayerRepository(private val dao: CacheDao) {
-    private val mutex = Mutex()
+    private val calendarLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
 
     private fun params(p: Place) =
         "latitude=${p.latitude}&longitude=${p.longitude}&method=${p.method}&school=${p.school}&latitudeAdjustmentMethod=${p.highLatitude}&tune=${p.offsets}&timezonestring=${URLEncoder.encode(p.timezone, "UTF-8")}"
@@ -201,53 +201,58 @@ class PrayerRepository(private val dao: CacheDao) {
     }
 
     suspend fun month(p: Place, month: YearMonth, fresh: Boolean = false): CalendarData =
-        mutex.withLock {
-            val key = cacheKey(p, month.toString())
-            val cached = dao.get(key)
-            fun decode(json: String) =
-                if (p.provider == Provider.ALADHAN) parseAladhan(JSONObject(json))
-                else parseMyQuran(JSONObject(json), p.timezone)
-            if (
-                !fresh && cached != null && Instant.now().toEpochMilli() - cached.fetched < 86400000
-            )
-                return@withLock CalendarData(
-                    decode(cached.json),
-                    Instant.ofEpochMilli(cached.fetched),
-                    p.provider.title,
+        calendarLocks
+            .getOrPut(cacheKey(p, month.toString())) { Mutex() }
+            .withLock {
+                val key = cacheKey(p, month.toString())
+                val cached = dao.get(key)
+                fun decode(json: String) =
+                    if (p.provider == Provider.ALADHAN) parseAladhan(JSONObject(json))
+                    else parseMyQuran(JSONObject(json), p.timezone)
+                if (
+                    !fresh &&
+                        cached != null &&
+                        Instant.now().toEpochMilli() - cached.fetched < 86400000
                 )
-            try {
-                val url =
-                    if (p.provider == Provider.ALADHAN)
-                        "https://api.aladhan.com/v1/calendar/${month.year}/${month.monthValue}?${params(p)}"
-                    else {
-                        check(p.myQuranId.matches(Regex("\\d{4}"))) {
-                            "Select a MyQuran Indonesian city"
+                    return@withLock CalendarData(
+                        decode(cached.json),
+                        Instant.ofEpochMilli(cached.fetched),
+                        p.provider.title,
+                    )
+                try {
+                    val url =
+                        if (p.provider == Provider.ALADHAN)
+                            "https://api.aladhan.com/v1/calendar/${month.year}/${month.monthValue}?${params(p)}"
+                        else {
+                            check(p.myQuranId.matches(Regex("\\d{4}"))) {
+                                "Select a MyQuran Indonesian city"
+                            }
+                            "https://api.myquran.com/v2/sholat/jadwal/${p.myQuranId}/${month.year}/${month.monthValue}"
                         }
-                        "https://api.myquran.com/v2/sholat/jadwal/${p.myQuranId}/${month.year}/${month.monthValue}"
+                    val response = getJson(url)
+                    val days = decode(response.toString())
+                    check(
+                        days.size == month.lengthOfMonth() &&
+                            days.map { it.date } ==
+                                (1..month.lengthOfMonth()).map { month.atDay(it) }
+                    ) {
+                        "Provider returned an incomplete monthly calendar"
                     }
-                val response = getJson(url)
-                val days = decode(response.toString())
-                check(
-                    days.size == month.lengthOfMonth() &&
-                        days.map { it.date } == (1..month.lengthOfMonth()).map { month.atDay(it) }
-                ) {
-                    "Provider returned an incomplete monthly calendar"
+                    val now = Instant.now()
+                    dao.put(CachedCalendar(key, response.toString(), now.toEpochMilli()))
+                    CalendarData(days, now, p.provider.title)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (cached == null) throw e
+                    CalendarData(
+                        decode(cached.json),
+                        Instant.ofEpochMilli(cached.fetched),
+                        p.provider.title,
+                        true,
+                        e.message,
+                    )
                 }
-                val now = Instant.now()
-                dao.put(CachedCalendar(key, response.toString(), now.toEpochMilli()))
-                CalendarData(days, now, p.provider.title)
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                if (cached == null) throw e
-                CalendarData(
-                    decode(cached.json),
-                    Instant.ofEpochMilli(cached.fetched),
-                    p.provider.title,
-                    true,
-                    e.message,
-                )
             }
-        }
 
     suspend fun around(p: Place, date: LocalDate, fresh: Boolean = false): CalendarData {
         val current = month(p, YearMonth.from(date), fresh)

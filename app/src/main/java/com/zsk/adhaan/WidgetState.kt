@@ -1,166 +1,166 @@
 package com.zsk.adhaan
 
-import android.content.Context
+import android.content.*
+import android.os.Build
 import androidx.datastore.preferences.core.*
-import androidx.glance.GlanceId
-import androidx.glance.appwidget.*
-import androidx.glance.appwidget.state.*
+import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.work.*
 import java.time.*
 import java.util.UUID
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-object WidgetKeys {
-    val place = stringPreferencesKey("place")
-    val mode = stringPreferencesKey("mode")
-    val year = intPreferencesKey("year")
-    val theme = stringPreferencesKey("theme")
-    val version = longPreferencesKey("version")
-    val refreshing = booleanPreferencesKey("refreshing")
-    val request = stringPreferencesKey("request")
-    val error = stringPreferencesKey("error")
-}
+private val migrationMutex = Mutex()
 
-fun widgetOptions(context: Context, id: Int, state: Preferences): WidgetOptions {
-    val legacy = context.getSharedPreferences("widget-$id", Context.MODE_PRIVATE)
-    return WidgetOptions(
-        state[WidgetKeys.place] ?: legacy.getString("place", null),
-        state[WidgetKeys.mode] ?: legacy.getString("mode", "prayer") ?: "prayer",
-        state[WidgetKeys.year] ?: legacy.getInt("year", 0),
-        state[WidgetKeys.theme] ?: "app",
+fun widgetPreferences(context: Context, id: Int) =
+    context.getSharedPreferences("widget-$id", Context.MODE_PRIVATE)
+
+suspend fun readWidgetOptions(context: Context, id: Int): WidgetOptions = migrationMutex.withLock {
+    val prefs = widgetPreferences(context, id)
+    if (!prefs.getBoolean("native-migrated", false)) {
+        // Preserve selections saved by older Glance builds; normal rendering never uses Glance.
+        val old =
+            withTimeoutOrNull(1000) {
+                try {
+                    getAppWidgetState(
+                        context,
+                        PreferencesGlanceStateDefinition,
+                        GlanceAppWidgetManager(context).getGlanceIdBy(id),
+                    )
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    null
+                }
+            }
+        if (old != null)
+            prefs
+                .edit()
+                .apply {
+                    old[stringPreferencesKey("place")]?.let { putString("place", it) }
+                    old[stringPreferencesKey("mode")]?.let { putString("mode", it) }
+                    old[intPreferencesKey("year")]?.let { putInt("year", it) }
+                    old[stringPreferencesKey("theme")]?.let { putString("theme", it) }
+                    putBoolean("native-migrated", true)
+                }
+                .commit()
+    }
+    WidgetOptions(
+        prefs.getString("place", null),
+        prefs.getString("mode", "prayer") ?: "prayer",
+        prefs.getInt("year", 0),
+        prefs.getString("theme", "app") ?: "app",
     )
 }
 
-suspend fun saveWidgetOptions(context: Context, id: GlanceId, options: WidgetOptions) {
-    val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
-    updateAppWidgetState(context, id) { state ->
-        val previous = widgetOptions(context, widgetId, state)
-        val changedData = previous.copy(theme = options.theme) != options
-        options.placeId?.let { state[WidgetKeys.place] = it }
-        state[WidgetKeys.mode] = options.mode
-        state[WidgetKeys.year] = options.year
-        state[WidgetKeys.theme] = options.theme
-        if (changedData) {
-            state.remove(WidgetKeys.error)
-            // Data changes invalidate old work; appearance changes preserve in-flight fetches.
-            state[WidgetKeys.request] = UUID.randomUUID().toString()
-            state[WidgetKeys.refreshing] = false
-        }
-        state[WidgetKeys.version] = (state[WidgetKeys.version] ?: 0L) + 1L
+suspend fun saveWidgetOptions(context: Context, id: Int, options: WidgetOptions) {
+    withContext(Dispatchers.IO) {
+        widgetPreferences(context, id)
+            .edit()
+            .putString("place", options.placeId)
+            .putString("mode", options.mode)
+            .putInt("year", options.year)
+            .putString("theme", options.theme)
+            .putBoolean("native-migrated", true)
+            .putString("native-request", UUID.randomUUID().toString())
+            .putLong("native-started", 0)
+            .remove("native-error")
+            .commit()
     }
-    PrayerWidget().update(context, id)
+    NativeWidgets.render(context, id)
 }
 
-suspend fun enqueueWidgetRefresh(context: Context, id: GlanceId, force: Boolean = false) {
-    val widgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+suspend fun enqueueWidgetRefresh(context: Context, id: Int, force: Boolean = false) {
+    val prefs = widgetPreferences(context, id)
+    if (
+        !force &&
+            refreshRequestActive(prefs.getLong("native-started", 0), System.currentTimeMillis())
+    )
+        return
     val token = UUID.randomUUID().toString()
-    updateAppWidgetState(context, id) {
-        it[WidgetKeys.request] = token
-        it[WidgetKeys.refreshing] = true
-        it.remove(WidgetKeys.error)
-    }
+    prefs
+        .edit()
+        .putString("native-request", token)
+        .putLong("native-started", System.currentTimeMillis())
+        .remove("native-error")
+        .apply()
+    val builder =
+        OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+            )
+            .setInputData(workDataOf("widget" to id, "request" to token, "force" to force))
+    if (Build.VERSION.SDK_INT >= 31)
+        builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
     WorkManager.getInstance(context)
-        .enqueueUniqueWork(
-            "widget-data-$widgetId",
-            ExistingWorkPolicy.REPLACE,
-            OneTimeWorkRequestBuilder<WidgetRefreshWorker>()
-                .setInputData(
-                    workDataOf("widget" to widgetId, "request" to token, "force" to force)
-                )
-                .build(),
-        )
-    PrayerWidget().update(context, id)
+        .enqueueUniqueWork("widget-data-$id", ExistingWorkPolicy.REPLACE, builder.build())
 }
 
 class WidgetRefreshWorker(context: Context, params: WorkerParameters) :
     CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val context = applicationContext
-        val widgetId = inputData.getInt("widget", -1)
+        val id = inputData.getInt("widget", -1)
         val token = inputData.getString("request") ?: return Result.failure()
-        val id =
-            try {
-                GlanceAppWidgetManager(context).getGlanceIdBy(widgetId)
-            } catch (e: IllegalArgumentException) {
-                return Result.success()
-            }
-        suspend fun current() = getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
-        if (current()[WidgetKeys.request] != token) return Result.success()
-        val options = widgetOptions(context, widgetId, current())
-        val graph = AppGraph.get(context)
-        val p = graph.store.current().places.find { it.id == options.placeId }
+        val prefs = widgetPreferences(context, id)
+        if (prefs.getString("native-request", null) != token || !NativeWidgets.exists(context, id))
+            return Result.success()
         var error: String? = null
-        suspend fun publish(done: Boolean) {
-            var changed = false
-            updateAppWidgetState(context, id) { state ->
-                if (state[WidgetKeys.request] == token) {
-                    state[WidgetKeys.version] = (state[WidgetKeys.version] ?: 0L) + 1L
-                    state[WidgetKeys.refreshing] = !done
-                    if (error != null) state[WidgetKeys.error] = error!!
-                    else state.remove(WidgetKeys.error)
-                    changed = true
+        try {
+            withTimeout(40000) {
+                val options = readWidgetOptions(context, id)
+                val graph = AppGraph.get(context)
+                val p =
+                    graph.store.current().places.find { it.id == options.placeId }
+                        ?: return@withTimeout
+                val today = Instant.now().atZone(ZoneId.of(p.timezone)).toLocalDate()
+                val daily = graph.repository.around(p, today, inputData.getBoolean("force", false))
+                if (daily.stale) error = "Saved prayer times · tap refresh"
+                if (prefs.getString("native-request", null) == token)
+                    NativeWidgets.render(context, id, false)
+                // The compact fasting widget never downloads an annual Ramadan calendar.
+                if (
+                    !NativeWidgets.isCompact(context, id) &&
+                        options.mode != "prayer" &&
+                        prefs.getString("native-request", null) == token
+                ) {
+                    val ramadan =
+                        graph.repository.ramadanAdjusted(
+                            p,
+                            options.resolvedYear(p, Instant.now()),
+                            inputData.getBoolean("force", false),
+                        )
+                    if (ramadan.stale) error = "Saved Ramadan times · tap refresh"
                 }
             }
-            if (changed) PrayerWidget().update(context, id)
-        }
-        if (p == null) {
-            error = "Choose a saved place"
-            publish(true)
-            return Result.success()
-        }
-        val now = Instant.now()
-        val today = now.atZone(ZoneId.of(p.timezone)).toLocalDate()
-        val failures = mutableListOf<String>()
-        try {
-            val daily = graph.repository.around(p, today, inputData.getBoolean("force", false))
-            if (daily.stale) failures.add("Showing saved prayer times")
+        } catch (e: TimeoutCancellationException) {
+            error = "Refresh timed out · tap refresh"
+        } catch (e: CancellationException) {
+            error = "Refresh interrupted · tap refresh"
+            throw e
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            failures.add("Prayer refresh unavailable")
-        }
-        error = failures.firstOrNull()
-        publish(false)
-        if (options.mode != "prayer" && current()[WidgetKeys.request] == token)
-            try {
-                val ramadan =
-                    graph.repository.ramadanAdjusted(
-                        p,
-                        options.resolvedYear(p, now),
-                        inputData.getBoolean("force", false),
-                    )
-                if (ramadan.stale) failures.add("Showing saved Ramadan times")
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                failures.add("Ramadan refresh unavailable")
+            error = "Refresh unavailable · tap refresh"
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (prefs.getString("native-request", null) == token) {
+                    prefs.edit().putLong("native-started", 0).apply()
+                    if (error == null) prefs.edit().remove("native-error").apply()
+                    else prefs.edit().putString("native-error", error).apply()
+                    NativeWidgets.render(context, id, false)
+                }
             }
-        error = failures.joinToString(" · ").takeIf { it.isNotEmpty() }
-        publish(true)
-        // Notification scheduling runs separately and cannot block widget rendering.
+        }
         if (inputData.getBoolean("force", false)) enqueueRefresh(context)
         return Result.success()
     }
 }
 
 suspend fun updateWidgetSnapshots(context: Context) {
-    val manager = GlanceAppWidgetManager(context)
-    for (id in manager.getGlanceIds(PrayerWidget::class.java)) {
-        updateAppWidgetState(context, id) {
-            it[WidgetKeys.version] = (it[WidgetKeys.version] ?: 0L) + 1L
-        }
-        PrayerWidget().update(context, id)
-    }
+    for (id in NativeWidgets.ids(context)) NativeWidgets.render(context, id)
 }
 
 fun requestWidgetRender(context: Context) {
-    val manager = android.appwidget.AppWidgetManager.getInstance(context)
-    val component = android.content.ComponentName(context, PrayerWidgetReceiver::class.java)
-    val ids = manager.getAppWidgetIds(component)
-    if (ids.isNotEmpty())
-        context.sendBroadcast(
-            android.content
-                .Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE)
-                .setComponent(component)
-                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
-        )
+    NativeWidgets.requestAll(context)
 }
