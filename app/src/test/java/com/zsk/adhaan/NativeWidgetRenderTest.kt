@@ -337,6 +337,8 @@ class NativeWidgetRenderTest {
                 Triple(R.xml.compact_widget, 2, 1),
                 Triple(R.xml.square_widget, 2, 2),
                 Triple(R.xml.wide_widget, 4, 2),
+                Triple(R.xml.large_widget, 5, 5),
+                Triple(R.xml.tall_widget, 5, 6),
             )) {
             val parser = context.resources.getXml(resource)
             while (parser.next() != org.xmlpull.v1.XmlPullParser.START_TAG) {}
@@ -345,6 +347,77 @@ class NativeWidgetRenderTest {
             assertTrue(parser.getAttributeResourceValue(ns, "previewLayout", 0) != 0)
             parser.close()
         }
-        assertEquals(4, NativeWidgets.providers.size)
+        assertEquals(6, NativeWidgets.providers.size)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun largeTimetablesFitPrayerAndRamadanRowsWithoutClipping() {
+        val base = snapshot("combined", compact = false)
+        val ramadan =
+            base.daily!!.copy(
+                days =
+                    (0L..29L).map {
+                        day(date.plusDays(it)).copy(hijriMonth = 9, hijriDay = it.toInt() + 1)
+                    }
+            )
+        val s = base.copy(ramadan = ramadan)
+        for (scale in listOf(1f, 1.5f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            for (h in listOf(400, 500)) {
+                val density = context.resources.displayMetrics.density
+                val width = (330 * density).toInt()
+                val height = (h * density).toInt()
+                val view =
+                    NativeWidgetRenderer.build(context, 42, s, 330, h)
+                        .apply(context, AppWidgetHostView(context)) as ViewGroup
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+                )
+                view.layout(0, 0, width, height)
+                val list = view.findViewById<ListView>(R.id.widget_list)
+                assertEquals(37, list.adapter.count)
+                assertTrue(list.height > 0)
+                for (i in 0 until list.adapter.count) {
+                    val row = list.adapter.getView(i, null, list) as ViewGroup
+                    row.measure(
+                        View.MeasureSpec.makeMeasureSpec(list.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    )
+                    row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+                    for (id in listOf(R.id.row_label, R.id.row_middle, R.id.row_value)) {
+                        val child = row.findViewById<TextView>(id)
+                        if (child.visibility == View.GONE) continue
+                        val rect = android.graphics.Rect(0, 0, child.width, child.height)
+                        row.offsetDescendantRectToMyCoords(child, rect)
+                        assertTrue(
+                            "$h, $scale, row $i: $rect",
+                            rect.top >= 0 && rect.bottom <= row.height,
+                        )
+                        for (line in 0 until child.layout.lineCount) assertEquals(
+                            0,
+                            child.layout.getEllipsisCount(line),
+                        )
+                    }
+                }
+                if (scale == 1f) {
+                    val bitmap =
+                        android.graphics.Bitmap.createBitmap(
+                            width,
+                            height,
+                            android.graphics.Bitmap.Config.ARGB_8888,
+                        )
+                    view.draw(android.graphics.Canvas(bitmap))
+                    val file = java.io.File("build/widget-previews/330-$h-timetable.png")
+                    requireNotNull(file.parentFile).mkdirs()
+                    file.outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    bitmap.recycle()
+                }
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
     }
 }

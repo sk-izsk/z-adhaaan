@@ -20,6 +20,8 @@ object NativeWidgets {
             CompactWidgetReceiver::class.java,
             SquareWidgetReceiver::class.java,
             WideWidgetReceiver::class.java,
+            LargeWidgetReceiver::class.java,
+            TallWidgetReceiver::class.java,
         )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -41,7 +43,12 @@ object NativeWidgets {
         val name =
             AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className
                 ?: return false
-        return providers.any { it != PrayerWidgetReceiver::class.java && it.name == name }
+        return listOf(
+                CompactWidgetReceiver::class.java,
+                SquareWidgetReceiver::class.java,
+                WideWidgetReceiver::class.java,
+            )
+            .any { it.name == name }
     }
 
     fun requestAll(context: Context) {
@@ -469,7 +476,10 @@ object NativeWidgetRenderer {
                     view,
                     TypedValue.COMPLEX_UNIT_SP,
                     if (row.heading) 14f
-                    else if (view == R.id.row_label) 15f else if (width < 240) 16f else 18f,
+                    else if (view == R.id.row_label) {
+                        if (width >= 300 && height >= 400) 17f else 15f
+                    } else if (width >= 300 && height >= 400) 20f
+                    else if (width < 240) 16f else 18f,
                 )
                 setInt(
                     view,
@@ -489,7 +499,9 @@ object NativeWidgetRenderer {
             if (Build.VERSION.SDK_INT >= 31 && row.screen == "today" && !row.heading)
                 setViewLayoutHeight(
                     R.id.widget_row_content,
-                    ((height - 124f) / 6f).coerceIn(36f, 56f),
+                    ((height - 124f) / 6f)
+                        .coerceIn(36f, if (width >= 300 && height >= 400) 72f else 56f)
+                        .coerceAtLeast(24f * context.resources.configuration.fontScale + 16f),
                     TypedValue.COMPLEX_UNIT_DIP,
                 )
             if (

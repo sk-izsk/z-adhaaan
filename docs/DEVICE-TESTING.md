@@ -38,3 +38,5 @@ These are pending because no Android device or emulator is connected to the buil
 - Upgrade to 0.1.4 without uninstalling. Open the One UI widget picker and find the 2×1, 2×2 and 4×2 entries, each with its own preview. Add each on the home screen; verify the initial grid footprint matches its label.
 - Try both Next namaz and Today's Sehri & Iftar at each size. Confirm all time digits and AM/PM remain visible, with no vertical overflow. Repeat with 24-hour time, large fonts and a long place name.
 - Resize each entry wider/taller and back down. Short widgets hide captions and controls; square widgets show place and larger time; wide fasting widgets show side-by-side times. Verify reconfiguration and tap-to-open still work.
+
+- On a home-screen grid with at least five columns, add the 5×5 and 5×6 full timetable widgets. Test prayer, Ramadan and combined modes, scrolling, long dates, and large font settings. A four-column launcher grid cannot place a five-column widget without resizing or a grid change.

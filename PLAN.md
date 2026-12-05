@@ -144,3 +144,5 @@ The signed release build, 42 tests, release lint and APK signature verification 
 Native widget rendering replaces Glance UI sessions. Existing Glance preferences are migrated on first use; calendar data stays in the shared Room cache. Modern Android receives collection items directly, while API 26–30 uses a native collection service. Rendering never performs HTTP or queues a renderer worker. A separate compact provider offers next-prayer and today-only fasting views, including a 140×80 dp layout. Robolectric tests now verify real Android view inflation and measured bounds in addition to calendar/scheduling unit tests. One UI/device checks remain pending.
 
 - 0.1.4: explicit 2×1/2×2/4×2 picker entries and previews, bounded size-specific layouts, font/clock fit matrix; 44 tests. Verify actual One UI grid placement on device.
+
+- Added 5×5/5×6 full timetable picker entries, full-table preview, scalable rows and large table font-fit checks; 45 tests.

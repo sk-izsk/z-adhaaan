@@ -68,6 +68,10 @@ class SquareWidgetReceiver : NativeWidgetProvider()
 
 class WideWidgetReceiver : NativeWidgetProvider()
 
+class LargeWidgetReceiver : NativeWidgetProvider()
+
+class TallWidgetReceiver : NativeWidgetProvider()
+
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("widget", -1)

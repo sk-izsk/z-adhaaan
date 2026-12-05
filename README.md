@@ -102,4 +102,6 @@ The widget picker offers explicit **Z Adhaan · 2×1**, **2×2** and **4×2** en
 
 The 2×1 layout dedicates its space to the prayer/time or two fasting times. The 2×2 adds a place heading and larger prayer time; 4×2 puts fasting times side by side. Short layouts omit secondary captions, and narrow layouts omit toolbar buttons; tap opens the app and launcher reconfiguration remains available. Absolute minimum content size is 110×56 dp; actual cell dimensions and outer margins depend on the launcher.
 
-All 44 tests pass, including actual Android view bounds and untruncated time text at 110×56, 140×80, 140×140 and 300×140 dp, both clock formats, both compact modes, and font scales 100%, 130% and 150%. Rendered PNGs are written to `app/build/widget-previews/`. One UI still requires testing on a phone.
+All 45 tests pass, including actual Android view bounds and untruncated time text at 110×56, 140×80, 140×140 and 300×140 dp, both clock formats, both compact modes, and font scales 100%, 130% and 150%. Rendered PNGs are written to `app/build/widget-previews/`. One UI still requires testing on a phone.
+
+The picker also offers **5×5** and **5×6** full timetable entries, with prayer, Ramadan or combined mode, place switching and vertical scrolling. These use larger table text and rows where space permits. Android cell counts are requests to the launcher: a five-column widget needs a home-screen grid with at least five columns. The actual fit tests also cover 330×400 and 330×500 dp table layouts with 100%/150% font scales.

@@ -40,6 +40,14 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/wide_widget" />
         </receiver>
+        <receiver android:name=".LargeWidgetReceiver" android:exported="true" android:label="@string/large_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/large_widget" />
+        </receiver>
+        <receiver android:name=".TallWidgetReceiver" android:exported="true" android:label="@string/tall_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/tall_widget" />
+        </receiver>
         <receiver android:name=".WidgetActionReceiver" android:exported="false" />
         <service android:name=".WidgetTableService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".WidgetBoundaryReceiver" android:exported="false" />
