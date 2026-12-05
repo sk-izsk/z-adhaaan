@@ -1,0 +1,8 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+ <LinearLayout android:id="@+id/widget_row_content" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="40dp" android:gravity="center_vertical" android:paddingHorizontal="8dp" android:paddingVertical="8dp">
+  <TextView android:id="@+id/row_label" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="15sp" android:maxLines="3" android:textColor="#F2F8F4"/>
+  <TextView android:id="@+id/row_middle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="16sp" android:maxLines="2" android:gravity="end" android:textColor="#F2F8F4"/>
+  <TextView android:id="@+id/row_value" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="16sp" android:maxLines="2" android:gravity="end" android:textColor="#F2F8F4"/>
+ </LinearLayout>
+ <TextView android:id="@+id/row_divider" android:layout_width="match_parent" android:layout_height="1dp" android:background="#183038"/>
+</LinearLayout>

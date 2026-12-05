@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_background_dark" android:clipToOutline="true">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical">
+  <TextView android:id="@+id/widget_title" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Z Adhaan" android:textSize="20sp" android:textStyle="bold" android:textColor="#F2F8F4" android:maxLines="1" android:ellipsize="end"/>
+  <ImageButton android:id="@+id/widget_refresh" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@android:color/transparent" android:src="@drawable/ic_widget_refresh" android:contentDescription="Refresh timetable"/>
+  <ImageButton android:id="@+id/widget_settings" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@android:color/transparent" android:src="@drawable/ic_widget_settings" android:contentDescription="Widget settings"/>
+ </LinearLayout>
+ <TextView android:id="@+id/widget_subtitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Prayer times" android:textSize="14sp" android:paddingBottom="8dp" android:textColor="#70E2C3" android:maxLines="2"/>
+ <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+  <ListView android:id="@+id/widget_list" android:layout_width="match_parent" android:layout_height="match_parent" android:divider="@android:color/transparent" android:dividerHeight="0dp" android:scrollbars="none"/>
+  <TextView android:id="@+id/widget_empty" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:padding="8dp" android:text="No saved times. Tap refresh." android:textSize="16sp" android:textColor="#B5CCC5"/>
+ </FrameLayout>
+ <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" android:textColor="#B5CCC5" android:maxLines="2" android:visibility="gone"/>
+ <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical">
+  <TextView android:id="@+id/widget_mode" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:gravity="center_vertical" android:text="Prayers" android:textSize="14sp" android:textColor="#B5CCC5"/>
+  <ImageButton android:id="@+id/widget_previous" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@android:color/transparent" android:src="@drawable/ic_widget_previous" android:contentDescription="Previous place"/>
+  <ImageButton android:id="@+id/widget_next" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:background="@android:color/transparent" android:src="@drawable/ic_widget_next" android:contentDescription="Next place"/>
+ </LinearLayout>
+</LinearLayout>
