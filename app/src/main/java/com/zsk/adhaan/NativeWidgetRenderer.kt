@@ -341,6 +341,8 @@ object NativeWidgetRenderer {
                 R.id.widget_list,
                 Intent(context, WidgetTableService::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra("width", width)
+                    .putExtra("height", height)
                     .setData(
                         Uri.parse("zadhaan://table/$id/${s.identity.hashCode()}/$width/$height")
                     ),

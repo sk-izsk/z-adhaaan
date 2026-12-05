@@ -162,5 +162,17 @@ suspend fun updateWidgetSnapshots(context: Context) {
 }
 
 fun requestWidgetRender(context: Context) {
-    NativeWidgets.requestAll(context)
+    val manager = android.appwidget.AppWidgetManager.getInstance(context)
+    for (provider in listOf(PrayerWidgetReceiver::class.java, CompactWidgetReceiver::class.java)) {
+        val component = android.content.ComponentName(context, provider)
+        val ids = manager.getAppWidgetIds(component)
+        if (ids.isNotEmpty())
+            context.sendBroadcast(
+                android.content
+                    .Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_UPDATE)
+                    .setComponent(component)
+                    .addFlags(android.content.Intent.FLAG_RECEIVER_FOREGROUND)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            )
+    }
 }

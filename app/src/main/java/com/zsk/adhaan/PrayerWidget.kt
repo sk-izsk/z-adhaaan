@@ -118,7 +118,12 @@ class WidgetActionReceiver : BroadcastReceiver() {
 
 class WidgetTableService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
-        Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+        Factory(
+            applicationContext,
+            intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1),
+            intent.getIntExtra("width", 250),
+            intent.getIntExtra("height", 300),
+        )
 
     private class Factory(val context: Context, val id: Int, val width: Int, val height: Int) :
         RemoteViewsFactory {
@@ -202,6 +207,6 @@ fun scheduleWidgetBoundary(context: Context, id: Int, next: Instant) {
 
 class WidgetBoundaryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        NativeWidgets.requestAll(context)
+        requestWidgetRender(context)
     }
 }
