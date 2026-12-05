@@ -13,7 +13,7 @@ if [ ! -s keystore.properties ]; then
     exit 1
 fi
 ./gradlew :app:assembleRelease "$@"
-cp app/build/outputs/apk/release/app-release.apk dist/z-adhaan-0.1.2.apk
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/z-adhaan-0.1.2.apk
-shasum -a 256 dist/z-adhaan-0.1.2.apk > dist/SHA256SUMS.txt
+cp app/build/outputs/apk/release/app-release.apk dist/z-adhaan-0.1.3.apk
+"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/z-adhaan-0.1.3.apk
+shasum -a 256 dist/z-adhaan-0.1.3.apk > dist/SHA256SUMS.txt
 cat dist/SHA256SUMS.txt

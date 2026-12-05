@@ -23,3 +23,12 @@ These are pending because no Android device or emulator is connected to the buil
 - Review the larger widget and Ramadan day cards at multiple widths, large text settings, light/dark/AMOLED, and confirm amber forbidden-time rows are interleaved with prayers and say Active now only during their actual local-time window.
 
 - 0.1.2: compare against the supplied One UI screenshots. Verify flat rows with a single current-row highlight, shared Ramadan column headings, AM/PM visibility at narrow widths, and scroll/tap behavior in all three widget modes.
+
+## Native widget update
+
+- Upgrade over 0.1.2 and verify existing place/mode/year/theme selections migrate without re-adding the timetable widget.
+- Confirm the timetable appears from saved data while offline or while background work is delayed. Uncached dates must show retry information rather than a spinner or yesterday's data.
+- Add **Z Adhaan · Compact** from the widget picker. Test Next namaz and Today's Sehri & Iftar, including the selected Imsak cutoff and both clock formats. Resize to 140×80 dp and back; small layouts hide toolbar controls, while long-press reconfiguration and tap-to-open remain available.
+- After Isha, check tomorrow's Fajr; at month rollover check the unavailable/retry state if tomorrow is not cached. Verify the widget advances at prayer boundaries and local midnight when the system permits updates.
+- Confirm compact fasting mode loads today's times without a full Ramadan calendar. Test outside Ramadan as well as during Ramadan.
+- Confirm light/dark/AMOLED and system day/night behavior, and verify both compact and full widgets update when app/place settings change.

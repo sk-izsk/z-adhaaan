@@ -13,6 +13,7 @@ An ad-free native Android app for prayer times, Ramadan calendars, Qibla directi
 - Editable forbidden-time precaution windows, shown as estimates around sunrise, Dhuhr and sunset. Dhuhr is a noon proxy, not an exact solar-transit calculation. The default minute margins are configurable product defaults, not a universal religious ruling.
 - Prayer, Sehri and Iftar reminders with per-place controls and configurable lead times. Exact timing requires Android's Alarms & reminders access; otherwise scheduling is approximate.
 - Qibla compass using north-referenced sensors, magnetic-declination correction, foreground location, calibration status and saved-place bearing previews. No background location tracking.
+- A separate compact widget for the next namaz or today's Sehri/Iftar times.
 - Resizable, vertically scrollable widgets with prayer/Ramadan/combined modes, place switching, refresh and independent per-widget settings.
 - System, light, dark and AMOLED themes. AMOLED uses a true-black page background; widgets follow the app theme by default and offer independent light, dark and AMOLED overrides.
 
@@ -71,7 +72,7 @@ For a fresh independent fork only, generate your own key using `keytool`, then c
 ./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
 ```
 
-Output: `dist/z-adhaan-0.1.2.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+Output: `dist/z-adhaan-0.1.3.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
 
 ## Verification
 
@@ -86,3 +87,11 @@ Place suggestions appear while typing, after a short debounce. The app asks for 
 ## 0.1.2 widget refinement
 
 Widgets use flat table rows and subtle dividers, with only the current prayer/day highlighted. Ramadan has one shared Date/Sehri/Iftar header instead of repeating labels on each card. Prayer mode has a compact next-prayer line; Ramadan mode omits that unrelated summary. Row spacing adapts to widget height. App screens and the cache/preference behavior are unchanged.
+
+## 0.1.3 native widgets and compact widget
+
+Widgets now publish native Android RemoteViews from bounded local-cache reads. Android 12+ receives complete table rows directly in the update, without waiting for a Glance rendering session or a separate list-loading service. Android 8–11 uses the native collection-service fallback. Missing data is an explicit retry state; no loading-spinner layout is used. Network refresh remains a separate, time-bounded per-widget worker, and different calendar requests no longer block behind one global network lock. Existing Glance widget selections are copied once into native widget preferences.
+
+The widget picker now also offers **Z Adhaan · Compact**. Choose **Next namaz** or **Today's Sehri & Iftar**. It resizes down to 140×80 dp; the smallest layout removes the toolbar and keeps the time values. Tap it to open the relevant day in the app, or use your launcher's long-press/reconfigure action to change settings. Larger compact sizes show refresh/settings buttons. Today’s fasting times use the place’s actual local date and chosen Fajr/Imsak cutoff, including outside Ramadan; this widget never requests a full-year Ramadan table.
+
+Headless Android view tests inflate the real native layouts, verify table adapters and explicit retry states, measure both compact modes at the minimum size, and reapply day/night colors. Actual One UI behavior and device background scheduling still need phone testing.

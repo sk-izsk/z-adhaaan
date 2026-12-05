@@ -1,6 +1,6 @@
 # Z Adhaan — Android app plan
 
-Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 27 unit tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
+Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 41 tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
 
 ## Product
 
@@ -82,7 +82,7 @@ Do not hard-code universal durations or infer every boundary from ordinary praye
 
 ## Interactive home-screen widget
 
-Use Jetpack Glance with independent configuration for each widget instance: place, prayer/Ramadan/combined mode, year, theme and surface opacity.
+Use native Android RemoteViews with independent configuration for each widget instance: place, prayer/Ramadan/combined mode, year, theme and surface opacity.
 
 - Resizable in height and width. Compact layouts offer both table modes through a toggle; larger layouts can display both sections together.
 - Use vertically scrollable collections for prayer rows and Ramadan days; adapt columns to width rather than requiring horizontal table scrolling.
@@ -137,4 +137,8 @@ All requested features remain in scope across these milestones. Completion requi
 
 ## Preview verification
 
-The signed release build, 27 unit tests, release lint and APK signature verification pass. API fixtures and live endpoint checks cover both services, future Ramadan retrieval and 2030's two Ramadan starts. The workstation has no connected Android device or emulator, so compass accuracy, launcher rendering and real alarm delivery remain explicitly pending in `docs/DEVICE-TESTING.md`. The preview APK and feature PR are intended for the user's phone testing; dev is not merged automatically.
+The signed release build, 41 tests, release lint and APK signature verification pass. API fixtures and live endpoint checks cover both services, future Ramadan retrieval and 2030's two Ramadan starts. The workstation has no connected Android device or emulator, so compass accuracy, launcher rendering and real alarm delivery remain explicitly pending in `docs/DEVICE-TESTING.md`. The preview APK and feature PR are intended for the user's phone testing; dev is not merged automatically.
+
+## 0.1.3 implementation update
+
+Native widget rendering replaces Glance UI sessions. Existing Glance preferences are migrated on first use; calendar data stays in the shared Room cache. Modern Android receives collection items directly, while API 26–30 uses a native collection service. Rendering never performs HTTP or queues a renderer worker. A separate compact provider offers next-prayer and today-only fasting views, including a 140×80 dp layout. Robolectric tests now verify real Android view inflation and measured bounds in addition to calendar/scheduling unit tests. One UI/device checks remain pending.
