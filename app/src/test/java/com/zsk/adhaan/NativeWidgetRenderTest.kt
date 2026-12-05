@@ -420,4 +420,103 @@ class NativeWidgetRenderTest {
         }
         RuntimeEnvironment.setFontScale(1f)
     }
+
+    @Test
+    fun backgroundPreferenceDefaultsOnAndPersistsIndependentlyForEachWidget() =
+        kotlinx.coroutines.runBlocking {
+            for (id in listOf(810, 811)) widgetPreferences(context, id)
+                .edit()
+                .clear()
+                .putBoolean("native-migrated", true)
+                .commit()
+            assertTrue(readWidgetOptions(context, 810).background)
+            val options = WidgetOptions(p.id, theme = "amoled", background = false)
+            saveWidgetOptions(context, 810, options)
+            assertEquals(options, readWidgetOptions(context, 810))
+            assertTrue(readWidgetOptions(context, 811).background)
+            assertEquals(
+                options.dataIdentity(p, now),
+                options.copy(background = true).dataIdentity(p, now),
+            )
+        }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun transparentWidgetsKeepPanelAndActiveRowsClearAcrossSystemThemes() {
+        for (night in listOf("+notnight", "+night")) {
+            RuntimeEnvironment.setQualifiers(night)
+            for (compact in listOf(true, false)) {
+                val base = snapshot(compact = compact)
+                val s = base.copy(options = base.options.copy(background = false))
+                val view =
+                    NativeWidgetRenderer.build(context, 42, s, 330, 400)
+                        .apply(
+                            context,
+                            if (compact) FrameLayout(context) else AppWidgetHostView(context),
+                        ) as ViewGroup
+                val root = view.findViewById<View>(R.id.widget_root)
+                assertEquals(
+                    0,
+                    android.graphics.Color.alpha(
+                        (root.background as android.graphics.drawable.ColorDrawable).color
+                    ),
+                )
+                assertEquals(
+                    0xFFF2F8F4.toInt(),
+                    view.findViewById<TextView>(R.id.widget_title).currentTextColor,
+                )
+                assertFalse(root.clipToOutline)
+                val density = context.resources.displayMetrics.density
+                val width = (330 * density).toInt()
+                val height = (400 * density).toInt()
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+                )
+                view.layout(0, 0, width, height)
+                val bitmap =
+                    android.graphics.Bitmap.createBitmap(
+                        width,
+                        height,
+                        android.graphics.Bitmap.Config.ARGB_8888,
+                    )
+                view.draw(android.graphics.Canvas(bitmap))
+                assertEquals(0, android.graphics.Color.alpha(bitmap.getPixel(width / 2, 2)))
+                if (night == "+notnight") {
+                    val file =
+                        java.io.File(
+                            "build/widget-previews/transparent-${if (compact) "compact" else "table"}.png"
+                        )
+                    requireNotNull(file.parentFile).mkdirs()
+                    file.outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                }
+                bitmap.recycle()
+                if (!compact) {
+                    val row = nativeWidgetRows(s).first { it.active }
+                    val rendered =
+                        NativeWidgetRenderer.row(context, row, s, 330, 400)
+                            .apply(context, FrameLayout(context))
+                    assertEquals(
+                        0,
+                        android.graphics.Color.alpha(
+                            (rendered.findViewById<View>(R.id.widget_row).background
+                                    as android.graphics.drawable.ColorDrawable)
+                                .color
+                        ),
+                    )
+                }
+            }
+        }
+        val base = snapshot()
+        val s = base.copy(options = base.options.copy(background = false, theme = "light"))
+        val view =
+            NativeWidgetRenderer.build(context, 42, s, 180, 140)
+                .apply(context, FrameLayout(context))
+        assertEquals(
+            0xFF152E29.toInt(),
+            view.findViewById<TextView>(R.id.compact_time).currentTextColor,
+        )
+    }
 }

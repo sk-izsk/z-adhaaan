@@ -18,7 +18,7 @@ data class NativeWidgetSnapshot(
 
     val identity
         get() =
-            "${place?.let {options.dataIdentity(it,now)}}/${settings.twelveHour}/${settings.appearance}/$compact"
+            "${place?.let {options.dataIdentity(it,now)}}/${settings.twelveHour}/${settings.appearance}/${options.background}/$compact"
 
     val fastingDay
         get() = daily?.days?.find { it.date == today }

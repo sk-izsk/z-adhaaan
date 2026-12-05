@@ -139,6 +139,17 @@ fun nativeWidgetPalette(
     options: WidgetOptions,
     settings: Settings,
 ): NativeWidgetPalette {
+    if (!options.background) {
+        val lightWallpaper = options.theme == "light"
+        return NativeWidgetPalette(
+            if (lightWallpaper) 0xFF152E29.toInt() else 0xFFF2F8F4.toInt(),
+            if (lightWallpaper) 0xFF334E45.toInt() else 0xFFD8E8E2.toInt(),
+            if (lightWallpaper) 0xFF006B50.toInt() else 0xFF70E2C3.toInt(),
+            Color.TRANSPARENT,
+            if (lightWallpaper) 0x33243C34 else 0x33FFFFFF,
+            android.R.color.transparent,
+        )
+    }
     val appearance = options.effectiveAppearance(settings.appearance)
     val dark =
         appearance == Appearance.DARK ||
@@ -203,6 +214,7 @@ object NativeWidgetRenderer {
             )
         val colors = nativeWidgetPalette(context, s.options, s.settings)
         views.setInt(R.id.widget_root, "setBackgroundResource", colors.background)
+        views.setBoolean(R.id.widget_root, "setClipToOutline", s.options.background)
         views.setTextViewText(R.id.widget_title, s.place?.name?.substringBefore(",") ?: "Z Adhaan")
         views.setTextColor(R.id.widget_title, colors.text)
         views.setInt(R.id.widget_refresh, "setColorFilter", colors.muted)
@@ -414,6 +426,7 @@ object NativeWidgetRenderer {
     private fun followSystemColors(views: RemoteViews, s: NativeWidgetSnapshot, compact: Boolean) {
         if (
             Build.VERSION.SDK_INT < 31 ||
+                !s.options.background ||
                 s.options.effectiveAppearance(s.settings.appearance) != Appearance.SYSTEM
         )
             return
@@ -506,6 +519,7 @@ object NativeWidgetRenderer {
                 )
             if (
                 Build.VERSION.SDK_INT >= 31 &&
+                    s.options.background &&
                     s.options.effectiveAppearance(s.settings.appearance) == Appearance.SYSTEM
             ) {
                 val pair =

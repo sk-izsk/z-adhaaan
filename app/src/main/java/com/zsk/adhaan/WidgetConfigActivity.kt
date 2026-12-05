@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +43,7 @@ class WidgetConfigActivity : ComponentActivity() {
                 var mode by remember { mutableStateOf(options.mode) }
                 var year by remember { mutableIntStateOf(options.year) }
                 var theme by remember { mutableStateOf(options.theme) }
+                var background by remember { mutableStateOf(options.background) }
                 var saving by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }
                 AdhaanTheme(settings.appearance) {
@@ -113,6 +115,30 @@ class WidgetConfigActivity : ComponentActivity() {
                                     ) {
                                         year = it.toInt()
                                     }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Background",
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                        SmallText(
+                                            if (background) "Show a background behind the widget"
+                                            else "Show your wallpaper behind the widget"
+                                        )
+                                    }
+                                    Switch(
+                                        checked = background,
+                                        onCheckedChange = { background = it },
+                                    )
+                                }
+                                if (!background)
+                                    SmallText(
+                                        "Text is light by default. Choose Light below for dark text on a light wallpaper."
+                                    )
                                 val themes =
                                     listOf(
                                         "app" to "Follow app theme",
@@ -152,6 +178,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                                             mode,
                                                             if (compact) 0 else year,
                                                             theme,
+                                                            background,
                                                         ),
                                                     )
                                                     setResult(

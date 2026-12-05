@@ -52,6 +52,7 @@ suspend fun readWidgetOptions(context: Context, id: Int): WidgetOptions = migrat
         prefs.getString("mode", "prayer") ?: "prayer",
         prefs.getInt("year", 0),
         prefs.getString("theme", "app") ?: "app",
+        prefs.getBoolean("background", true),
     )
 }
 
@@ -63,6 +64,7 @@ suspend fun saveWidgetOptions(context: Context, id: Int, options: WidgetOptions)
             .putString("mode", options.mode)
             .putInt("year", options.year)
             .putString("theme", options.theme)
+            .putBoolean("background", options.background)
             .putBoolean("native-migrated", true)
             .putString("native-request", UUID.randomUUID().toString())
             .putLong("native-started", 0)

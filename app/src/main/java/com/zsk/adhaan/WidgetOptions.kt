@@ -8,6 +8,7 @@ data class WidgetOptions(
     val mode: String = "prayer",
     val year: Int = 0,
     val theme: String = "app",
+    val background: Boolean = true,
 ) {
     fun resolvedYear(place: Place, now: Instant) =
         if (year in 1900..2100) year else now.atZone(ZoneId.of(place.timezone)).year
