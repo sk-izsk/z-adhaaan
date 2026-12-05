@@ -20,7 +20,7 @@ class AppIconTest {
     fun launcherUsesAdaptiveShapeAndIncludesThemedIconArtwork() {
         val context = RuntimeEnvironment.getApplication()
         assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
-        val icon = context.packageManager.getApplicationIcon(context.packageName)
+        val icon = requireNotNull(context.getDrawable(context.applicationInfo.icon))
         assertTrue(icon is AdaptiveIconDrawable)
         val adaptive = icon as AdaptiveIconDrawable
         assertNotNull(adaptive.foreground)
