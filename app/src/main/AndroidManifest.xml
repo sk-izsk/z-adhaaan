@@ -28,6 +28,10 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/prayer_widget" />
         </receiver>
+        <receiver android:name=".CompactWidgetReceiver" android:exported="true" android:label="@string/compact_widget_name">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/compact_widget" />
+        </receiver>
         <receiver android:name=".WidgetActionReceiver" android:exported="false" />
         <service android:name=".WidgetTableService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS" />
         <receiver android:name=".WidgetBoundaryReceiver" android:exported="false" />
