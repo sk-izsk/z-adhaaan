@@ -164,6 +164,7 @@ class NativeWidgetRenderTest {
             if (mode == "prayer") listOf(R.id.compact_event, R.id.compact_time, R.id.widget_status)
             else listOf(R.id.compact_sehri, R.id.compact_iftar, R.id.widget_status)) {
             val child = view.findViewById<View>(id)
+            if (child.visibility == View.GONE) continue
             val rect = android.graphics.Rect(0, 0, child.width, child.height)
             view.offsetDescendantRectToMyCoords(child, rect)
             assertTrue("$id bottom ${rect.bottom} exceeds $height", rect.bottom <= height)
@@ -255,5 +256,95 @@ class NativeWidgetRenderTest {
             widgetSizes(options, true),
         )
         NativeWidgetRenderer.forOptions(context, 42, snapshot(), options)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun gridLayoutsKeepTimesVisibleAcrossSizesClockFormatsAndFontScales() {
+        val sizes = listOf(110 to 56, 140 to 80, 140 to 140, 300 to 140)
+        for (scale in listOf(1f, 1.3f, 1.5f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            for ((w, h) in sizes) for (mode in listOf("prayer", "ramadan")) for (twelveHour in
+                listOf(true, false)) {
+                val base = snapshot(mode)
+                val s = base.copy(settings = base.settings.copy(twelveHour = twelveHour))
+                val view =
+                    NativeWidgetRenderer.build(context, 42, s, w, h)
+                        .apply(context, FrameLayout(context)) as ViewGroup
+                val density = context.resources.displayMetrics.density
+                val width = (w * density).toInt()
+                val height = (h * density).toInt()
+                view.measure(
+                    View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+                )
+                view.layout(0, 0, width, height)
+                val ids =
+                    if (mode == "prayer") listOf(R.id.compact_event, R.id.compact_time)
+                    else
+                        listOf(
+                            R.id.compact_sehri_label,
+                            R.id.compact_iftar_label,
+                            R.id.compact_sehri,
+                            R.id.compact_iftar,
+                        )
+                for (id in ids) {
+                    val child = view.findViewById<TextView>(id)
+                    val rect = android.graphics.Rect(0, 0, child.width, child.height)
+                    view.offsetDescendantRectToMyCoords(child, rect)
+                    val label = "$w x $h, $mode, scale $scale, 12h $twelveHour, id $id"
+                    assertTrue(
+                        "$label outside widget: $rect",
+                        rect.left >= 0 &&
+                            rect.top >= 0 &&
+                            rect.right <= width &&
+                            rect.bottom <= height,
+                    )
+                    assertTrue("$label has no area", child.width > 0 && child.height > 0)
+                    val layout = child.layout
+                    assertNotNull("$label has no text layout", layout)
+                    assertEquals("$label clipped text", 0, layout.getEllipsisCount(0))
+                    assertTrue(
+                        "$label clipped height ${layout.height} > ${child.height}",
+                        layout.height <= child.height,
+                    )
+                }
+                if (scale == 1f && twelveHour && w != 110) {
+                    val bitmap =
+                        android.graphics.Bitmap.createBitmap(
+                            width,
+                            height,
+                            android.graphics.Bitmap.Config.ARGB_8888,
+                        )
+                    view.draw(android.graphics.Canvas(bitmap))
+                    val file = java.io.File("build/widget-previews/$w-$h-$mode.png")
+                    requireNotNull(file.parentFile).mkdirs()
+                    file.outputStream().use {
+                        bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    bitmap.recycle()
+                }
+            }
+        }
+        RuntimeEnvironment.setFontScale(1f)
+    }
+
+    @Test
+    fun pickerDefinesExplicitCellSizesAndLayoutPreviews() {
+        val ns = "http://schemas.android.com/apk/res/android"
+        for ((resource, width, height) in
+            listOf(
+                Triple(R.xml.compact_widget, 2, 1),
+                Triple(R.xml.square_widget, 2, 2),
+                Triple(R.xml.wide_widget, 4, 2),
+            )) {
+            val parser = context.resources.getXml(resource)
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.START_TAG) {}
+            assertEquals(width, parser.getAttributeIntValue(ns, "targetCellWidth", 0))
+            assertEquals(height, parser.getAttributeIntValue(ns, "targetCellHeight", 0))
+            assertTrue(parser.getAttributeResourceValue(ns, "previewLayout", 0) != 0)
+            parser.close()
+        }
+        assertEquals(4, NativeWidgets.providers.size)
     }
 }

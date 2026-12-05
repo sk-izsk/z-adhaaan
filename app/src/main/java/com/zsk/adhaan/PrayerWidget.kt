@@ -64,6 +64,10 @@ class PrayerWidgetReceiver : NativeWidgetProvider()
 
 class CompactWidgetReceiver : NativeWidgetProvider()
 
+class SquareWidgetReceiver : NativeWidgetProvider()
+
+class WideWidgetReceiver : NativeWidgetProvider()
+
 class WidgetActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra("widget", -1)

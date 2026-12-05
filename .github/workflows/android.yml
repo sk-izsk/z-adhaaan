@@ -28,3 +28,4 @@ jobs:
             dist/z-adhaan-debug.apk
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
+            app/build/widget-previews/

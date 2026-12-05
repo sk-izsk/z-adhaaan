@@ -72,7 +72,7 @@ For a fresh independent fork only, generate your own key using `keytool`, then c
 ./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
 ```
 
-Output: `dist/z-adhaan-0.1.3.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+Output: `dist/z-adhaan-0.1.4.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
 
 ## Verification
 
@@ -95,3 +95,11 @@ Widgets now publish native Android RemoteViews from bounded local-cache reads. A
 The widget picker now also offers **Z Adhaan · Compact**. Choose **Next namaz** or **Today's Sehri & Iftar**. It resizes down to 140×80 dp; the smallest layout removes the toolbar and keeps the time values. Tap it to open the relevant day in the app, or use your launcher's long-press/reconfigure action to change settings. Larger compact sizes show refresh/settings buttons. Today’s fasting times use the place’s actual local date and chosen Fajr/Imsak cutoff, including outside Ramadan; this widget never requests a full-year Ramadan table.
 
 Headless Android view tests inflate the real native layouts, verify table adapters and explicit retry states, measure both compact modes at the minimum size, and reapply day/night colors. Actual One UI behavior and device background scheduling still need phone testing.
+
+## 0.1.4 launcher grid layouts
+
+The widget picker offers explicit **Z Adhaan · 2×1**, **2×2** and **4×2** entries with layout previews and declared launcher cell sizes. Each supports Next namaz or Today's Sehri & Iftar and adapts when resized. The full scrolling timetable remains available separately. Existing compact widgets keep their selections.
+
+The 2×1 layout dedicates its space to the prayer/time or two fasting times. The 2×2 adds a place heading and larger prayer time; 4×2 puts fasting times side by side. Short layouts omit secondary captions, and narrow layouts omit toolbar buttons; tap opens the app and launcher reconfiguration remains available. Absolute minimum content size is 110×56 dp; actual cell dimensions and outer margins depend on the launcher.
+
+All 44 tests pass, including actual Android view bounds and untruncated time text at 110×56, 140×80, 140×140 and 300×140 dp, both clock formats, both compact modes, and font scales 100%, 130% and 150%. Rendered PNGs are written to `app/build/widget-previews/`. One UI still requires testing on a phone.

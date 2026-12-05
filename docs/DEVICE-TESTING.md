@@ -32,3 +32,9 @@ These are pending because no Android device or emulator is connected to the buil
 - After Isha, check tomorrow's Fajr; at month rollover check the unavailable/retry state if tomorrow is not cached. Verify the widget advances at prayer boundaries and local midnight when the system permits updates.
 - Confirm compact fasting mode loads today's times without a full Ramadan calendar. Test outside Ramadan as well as during Ramadan.
 - Confirm light/dark/AMOLED and system day/night behavior, and verify both compact and full widgets update when app/place settings change.
+
+## Launcher grid sizes
+
+- Upgrade to 0.1.4 without uninstalling. Open the One UI widget picker and find the 2×1, 2×2 and 4×2 entries, each with its own preview. Add each on the home screen; verify the initial grid footprint matches its label.
+- Try both Next namaz and Today's Sehri & Iftar at each size. Confirm all time digits and AM/PM remain visible, with no vertical overflow. Repeat with 24-hour time, large fonts and a long place name.
+- Resize each entry wider/taller and back down. Short widgets hide captions and controls; square widgets show place and larger time; wide fasting widgets show side-by-side times. Verify reconfiguration and tap-to-open still work.

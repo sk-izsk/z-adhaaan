@@ -163,7 +163,7 @@ suspend fun updateWidgetSnapshots(context: Context) {
 
 fun requestWidgetRender(context: Context) {
     val manager = android.appwidget.AppWidgetManager.getInstance(context)
-    for (provider in listOf(PrayerWidgetReceiver::class.java, CompactWidgetReceiver::class.java)) {
+    for (provider in NativeWidgets.providers) {
         val component = android.content.ComponentName(context, provider)
         val ids = manager.getAppWidgetIds(component)
         if (ids.isNotEmpty())

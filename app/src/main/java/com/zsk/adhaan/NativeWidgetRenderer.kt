@@ -14,11 +14,18 @@ import java.time.*
 import kotlinx.coroutines.*
 
 object NativeWidgets {
+    val providers =
+        listOf(
+            PrayerWidgetReceiver::class.java,
+            CompactWidgetReceiver::class.java,
+            SquareWidgetReceiver::class.java,
+            WideWidgetReceiver::class.java,
+        )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun ids(context: Context): List<Int> {
         val manager = AppWidgetManager.getInstance(context)
-        return listOf(PrayerWidgetReceiver::class.java, CompactWidgetReceiver::class.java).flatMap {
+        return providers.flatMap {
             manager.getAppWidgetIds(ComponentName(context, it)).toList()
         }
     }
@@ -27,13 +34,15 @@ object NativeWidgets {
         val name =
             AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className
                 ?: return false
-        return name in
-            setOf(PrayerWidgetReceiver::class.java.name, CompactWidgetReceiver::class.java.name)
+        return name in providers.map { it.name }.toSet()
     }
 
-    fun isCompact(context: Context, id: Int) =
-        AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className ==
-            CompactWidgetReceiver::class.java.name
+    fun isCompact(context: Context, id: Int): Boolean {
+        val name =
+            AppWidgetManager.getInstance(context).getAppWidgetInfo(id)?.provider?.className
+                ?: return false
+        return providers.any { it != PrayerWidgetReceiver::class.java && it.name == name }
+    }
 
     fun requestAll(context: Context) {
         scope.launch { for (id in ids(context)) render(context, id) }
@@ -182,6 +191,7 @@ object NativeWidgetRenderer {
             RemoteViews(
                 context.packageName,
                 if (s.compact && height < 116) R.layout.widget_compact_small
+                else if (s.compact && width >= 260) R.layout.widget_compact_wide
                 else if (s.compact) R.layout.widget_compact else R.layout.widget_table,
             )
         val colors = nativeWidgetPalette(context, s.options, s.settings)
@@ -204,6 +214,15 @@ object NativeWidgetRenderer {
         val p = s.place
         if (s.compact) {
             val fasting = s.options.mode == "ramadan"
+            // One-row widgets dedicate their entire area to the event and its time.
+            views.setViewVisibility(
+                R.id.widget_status,
+                if (height < 88) View.GONE else View.VISIBLE,
+            )
+            if (width < 200 && height >= 116) {
+                views.setViewVisibility(R.id.widget_refresh, View.GONE)
+                views.setViewVisibility(R.id.widget_settings, View.GONE)
+            }
             views.setViewVisibility(R.id.compact_prayer, if (fasting) View.GONE else View.VISIBLE)
             views.setViewVisibility(R.id.compact_fasting, if (fasting) View.VISIBLE else View.GONE)
             views.setTextColor(R.id.compact_event, colors.accent)
