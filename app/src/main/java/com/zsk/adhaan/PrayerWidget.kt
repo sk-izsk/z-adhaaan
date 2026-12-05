@@ -120,7 +120,8 @@ class WidgetTableService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory =
         Factory(applicationContext, intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
 
-    private class Factory(val context: Context, val id: Int) : RemoteViewsFactory {
+    private class Factory(val context: Context, val id: Int, val width: Int, val height: Int) :
+        RemoteViewsFactory {
         var snapshot: NativeWidgetSnapshot? = null
         var rows: List<WidgetTableRow> = emptyList()
 
@@ -150,14 +151,7 @@ class WidgetTableService : RemoteViewsService() {
         override fun getViewAt(position: Int): RemoteViews? {
             val s = snapshot ?: return null
             val row = rows.getOrNull(position) ?: return null
-            val options = AppWidgetManager.getInstance(context).getAppWidgetOptions(id)
-            return NativeWidgetRenderer.row(
-                context,
-                row,
-                s,
-                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250),
-                options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 300),
-            )
+            return NativeWidgetRenderer.row(context, row, s, width, height)
         }
 
         override fun getLoadingView() =

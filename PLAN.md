@@ -1,6 +1,6 @@
 # Z Adhaan — Android app plan
 
-Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 41 tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
+Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 42 tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
 
 ## Product
 
@@ -137,7 +137,7 @@ All requested features remain in scope across these milestones. Completion requi
 
 ## Preview verification
 
-The signed release build, 41 tests, release lint and APK signature verification pass. API fixtures and live endpoint checks cover both services, future Ramadan retrieval and 2030's two Ramadan starts. The workstation has no connected Android device or emulator, so compass accuracy, launcher rendering and real alarm delivery remain explicitly pending in `docs/DEVICE-TESTING.md`. The preview APK and feature PR are intended for the user's phone testing; dev is not merged automatically.
+The signed release build, 42 tests, release lint and APK signature verification pass. API fixtures and live endpoint checks cover both services, future Ramadan retrieval and 2030's two Ramadan starts. The workstation has no connected Android device or emulator, so compass accuracy, launcher rendering and real alarm delivery remain explicitly pending in `docs/DEVICE-TESTING.md`. The preview APK and feature PR are intended for the user's phone testing; dev is not merged automatically.
 
 ## 0.1.3 implementation update
 

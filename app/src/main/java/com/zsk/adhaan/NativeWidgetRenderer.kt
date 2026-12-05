@@ -71,16 +71,6 @@ object NativeWidgets {
             }
         val manager = AppWidgetManager.getInstance(context)
         val size = manager.getAppWidgetOptions(id)
-        val width =
-            size.getInt(
-                AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH,
-                if (isCompact(context, id)) 160 else 250,
-            )
-        val height =
-            size.getInt(
-                AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT,
-                if (isCompact(context, id)) 100 else 300,
-            )
         val resolved =
             snapshot
                 ?: NativeWidgetSnapshot(
@@ -93,7 +83,7 @@ object NativeWidgets {
                     Instant.now(),
                     "Open app to refresh saved times",
                 )
-        val views = NativeWidgetRenderer.build(context, id, resolved, width, height)
+        val views = NativeWidgetRenderer.forOptions(context, id, resolved, size)
         manager.updateAppWidget(id, views)
         if (Build.VERSION.SDK_INT < 31 && !resolved.compact) {
             @Suppress("DEPRECATION") manager.notifyAppWidgetViewDataChanged(id, R.id.widget_list)
@@ -162,6 +152,25 @@ fun nativeWidgetPalette(
 }
 
 object NativeWidgetRenderer {
+    fun forOptions(
+        context: Context,
+        id: Int,
+        s: NativeWidgetSnapshot,
+        options: android.os.Bundle,
+    ): RemoteViews {
+        val sizes = widgetSizes(options, s.compact)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val variants = sizes.associateWith { size ->
+                build(context, id, s, size.width.toInt(), size.height.toInt())
+            }
+            return if (variants.size == 1) variants.values.first() else RemoteViews(variants)
+        }
+        return RemoteViews(
+            build(context, id, s, sizes.last().width.toInt(), sizes.last().height.toInt()),
+            build(context, id, s, sizes.first().width.toInt(), sizes.first().height.toInt()),
+        )
+    }
+
     fun build(
         context: Context,
         id: Int,
@@ -332,7 +341,9 @@ object NativeWidgetRenderer {
                 R.id.widget_list,
                 Intent(context, WidgetTableService::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                    .setData(Uri.parse("zadhaan://table/$id/${s.identity.hashCode()}")),
+                    .setData(
+                        Uri.parse("zadhaan://table/$id/${s.identity.hashCode()}/$width/$height")
+                    ),
             )
         }
         val template =
@@ -528,3 +539,30 @@ private fun widgetAction(context: Context, id: Int, action: String) =
             .setData(Uri.parse("zadhaan://action/$id/$action")),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+
+fun widgetSizes(options: android.os.Bundle, compact: Boolean): List<android.util.SizeF> {
+    if (Build.VERSION.SDK_INT >= 31) {
+        @Suppress("DEPRECATION")
+        val actual =
+            options
+                .getParcelableArrayList<android.util.SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+                .orEmpty()
+                .filter {
+                    it.width.isFinite() && it.height.isFinite() && it.width > 0 && it.height > 0
+                }
+                .distinct()
+                .take(4)
+        if (actual.isNotEmpty()) return actual
+    }
+    val minW =
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, if (compact) 140 else 250)
+    val minH =
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, if (compact) 90 else 300)
+    val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, minW)
+    val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, minH)
+    return listOf(
+            android.util.SizeF(minW.toFloat(), maxH.toFloat()),
+            android.util.SizeF(maxW.toFloat(), minH.toFloat()),
+        )
+        .distinct()
+}

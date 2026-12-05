@@ -239,4 +239,21 @@ class NativeWidgetRenderTest {
         )
         assertTrue(s.needsFetch)
     }
+
+    @Test
+    fun compactUsesActualLauncherSizesRatherThanSmallestHeightForEveryOrientation() {
+        val options =
+            android.os.Bundle().apply {
+                putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 80)
+                putParcelableArrayList(
+                    android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                    arrayListOf(android.util.SizeF(140f, 160f), android.util.SizeF(220f, 80f)),
+                )
+            }
+        assertEquals(
+            listOf(android.util.SizeF(140f, 160f), android.util.SizeF(220f, 80f)),
+            widgetSizes(options, true),
+        )
+        NativeWidgetRenderer.forOptions(context, 42, snapshot(), options)
+    }
 }
