@@ -40,3 +40,10 @@ These are pending because no Android device or emulator is connected to the buil
 - Resize each entry wider/taller and back down. Short widgets hide captions and controls; square widgets show place and larger time; wide fasting widgets show side-by-side times. Verify reconfiguration and tap-to-open still work.
 
 - On a home-screen grid with at least five columns, add the 5×5 and 5×6 full timetable widgets. Test prayer, Ramadan and combined modes, scrolling, long dates, and large font settings. A four-column launcher grid cannot place a five-column widget without resizing or a grid change.
+
+## Transparent widgets and adaptive icon
+
+- Upgrade to 0.1.5. Long-press/reconfigure each widget and turn **Background** off. Save, confirm wallpaper is visible behind all rows and in the outer panel area. Change one widget and confirm another is unaffected. Toggle back on and confirm the selected light/dark/AMOLED background returns.
+- On a dark wallpaper confirm light default text; on a light wallpaper choose Light appearance and verify dark text remains legible. Test system day/night changes while transparent and while opaque.
+- Check tighter compact label/time grouping, larger time values, and a live countdown after resizing a compact widget to a taller size. Fasting countdown should show Sehri before its selected cutoff, Iftar after Sehri, and no countdown after Iftar. Verify all prayer-only rows remain visible in a large widget and combined mode exposes more rows for Ramadan.
+- Confirm the app icon is rounded by One UI in the home screen and app drawer. With supported themed icons enabled, confirm the monochrome moon-and-star layer. Launcher icon caches may refresh after returning to the home screen.

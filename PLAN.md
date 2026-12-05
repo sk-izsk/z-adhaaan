@@ -146,3 +146,5 @@ Native widget rendering replaces Glance UI sessions. Existing Glance preferences
 - 0.1.4: explicit 2×1/2×2/4×2 picker entries and previews, bounded size-specific layouts, font/clock fit matrix; 44 tests. Verify actual One UI grid placement on device.
 
 - Added 5×5/5×6 full timetable picker entries, full-table preview, scalable rows and large table font-fit checks; 45 tests.
+
+- 0.1.5: per-widget Background toggle, transparent row fills, tighter compact time grouping, live countdowns, table height usage, adaptive rounded launcher icon; 50 tests. Verify transparency on One UI wallpapers.

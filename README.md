@@ -72,7 +72,7 @@ For a fresh independent fork only, generate your own key using `keytool`, then c
 ./scripts/build-release.sh :app:testDebugUnitTest :app:lintRelease
 ```
 
-Output: `dist/z-adhaan-0.1.4.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
+Output: `dist/z-adhaan-0.1.5.apk` and `dist/SHA256SUMS.txt`. The script verifies the APK signature before reporting success. Signing secrets and build artifacts are ignored by Git.
 
 ## Verification
 
@@ -105,3 +105,13 @@ The 2×1 layout dedicates its space to the prayer/time or two fasting times. The
 All 45 tests pass, including actual Android view bounds and untruncated time text at 110×56, 140×80, 140×140 and 300×140 dp, both clock formats, both compact modes, and font scales 100%, 130% and 150%. Rendered PNGs are written to `app/build/widget-previews/`. One UI still requires testing on a phone.
 
 The picker also offers **5×5** and **5×6** full timetable entries, with prayer, Ramadan or combined mode, place switching and vertical scrolling. These use larger table text and rows where space permits. Android cell counts are requests to the launcher: a five-column widget needs a home-screen grid with at least five columns. The actual fit tests also cover 330×400 and 330×500 dp table layouts with 100%/150% font scales.
+
+## 0.1.5 transparent widgets and spacing
+
+Each widget's settings now include a **Background** switch. Turning it off removes the panel and row fills so wallpaper shows through. Text defaults to light; choose Light appearance for dark text on a light wallpaper. The choice is saved separately for each widget. Existing widgets keep backgrounds enabled until changed.
+
+Compact layouts group the event and time more closely and allow larger time values. At 180 dp or taller, an upcoming prayer or today's fasting event gets a live countdown. Prayer-only tables distribute rows across the available height; combined mode keeps them compact to expose more Ramadan rows. Row heights account for larger fonts.
+
+The moon-and-star launcher icon now has adaptive foreground/background layers, a round icon resource and a monochrome layer for supported themed icons. The launcher controls the final rounded shape.
+
+All 50 tests pass, including transparent panel/row rendering, independent preference persistence, light/dark wallpaper text, live countdown visibility/timing, table height usage, existing font/size fit checks, and loading the actual manifest launcher icon as an adaptive drawable. Build preview artifacts include transparent widgets and the rounded icon.
