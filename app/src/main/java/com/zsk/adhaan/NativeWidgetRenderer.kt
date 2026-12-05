@@ -298,6 +298,33 @@ object NativeWidgetRenderer {
                     },
                 )
             }
+            val fastingDeadline =
+                s.fastingDay?.let { d ->
+                    val sehri = d.instant(if (p?.sehriUsesImsak == true) "Imsak" else "Fajr")
+                    val iftar = d.instant("Maghrib")
+                    when {
+                        sehri != null && sehri > s.now -> "Sehri" to sehri
+                        iftar != null && iftar > s.now -> "Iftar" to iftar
+                        else -> null
+                    }
+                }
+            val deadline = if (fasting) fastingDeadline?.second else s.next?.at
+            val showCountdown = height >= 180 && deadline != null
+            views.setViewVisibility(
+                R.id.compact_countdown,
+                if (showCountdown) View.VISIBLE else View.GONE,
+            )
+            views.setTextColor(R.id.compact_countdown, colors.muted)
+            if (showCountdown) {
+                views.setChronometerCountDown(R.id.compact_countdown, true)
+                views.setChronometer(
+                    R.id.compact_countdown,
+                    android.os.SystemClock.elapsedRealtime() +
+                        Duration.between(s.now, deadline).toMillis(),
+                    if (fasting) "${fastingDeadline!!.first} in %s" else "In %s",
+                    true,
+                )
+            }
             views.setOnClickPendingIntent(
                 R.id.widget_root,
                 if (p == null)
@@ -436,7 +463,12 @@ object NativeWidgetRenderer {
             else listOf(R.id.widget_title)
         val muted =
             if (compact)
-                listOf(R.id.widget_status, R.id.compact_sehri_label, R.id.compact_iftar_label)
+                listOf(
+                    R.id.widget_status,
+                    R.id.compact_sehri_label,
+                    R.id.compact_iftar_label,
+                    R.id.compact_countdown,
+                )
             else listOf(R.id.widget_mode, R.id.widget_status, R.id.widget_empty)
         val accent =
             if (compact) listOf(R.id.compact_event, R.id.compact_iftar)
@@ -512,8 +544,14 @@ object NativeWidgetRenderer {
             if (Build.VERSION.SDK_INT >= 31 && row.screen == "today" && !row.heading)
                 setViewLayoutHeight(
                     R.id.widget_row_content,
-                    ((height - 124f) / 6f)
-                        .coerceIn(36f, if (width >= 300 && height >= 400) 72f else 56f)
+                    (if (s.options.mode == "prayer")
+                            ((height -
+                                    122f -
+                                    18f * context.resources.configuration.fontScale -
+                                    if (s.saved) 32f * context.resources.configuration.fontScale
+                                    else 0f) / 6f)
+                                .coerceAtLeast(36f)
+                        else 40f)
                         .coerceAtLeast(24f * context.resources.configuration.fontScale + 16f),
                     TypedValue.COMPLEX_UNIT_DIP,
                 )

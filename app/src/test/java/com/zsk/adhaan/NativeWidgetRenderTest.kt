@@ -519,4 +519,81 @@ class NativeWidgetRenderTest {
             view.findViewById<TextView>(R.id.compact_time).currentTextColor,
         )
     }
+
+    @Test
+    fun largerCompactWidgetsShowLiveCountdownOnlyWhenAnUpcomingEventExists() {
+        val early = Instant.parse("2026-12-04T16:00:00Z")
+        for (mode in listOf("prayer", "ramadan")) {
+            val s = snapshot(mode).copy(now = early)
+            val view =
+                NativeWidgetRenderer.build(context, 42, s, 180, 220)
+                    .apply(context, FrameLayout(context))
+            val clock = view.findViewById<Chronometer>(R.id.compact_countdown)
+            assertEquals(View.VISIBLE, clock.visibility)
+            assertTrue(clock.isCountDown)
+            assertEquals(if (mode == "prayer") "In %s" else "Iftar in %s", clock.format)
+            val deadline =
+                if (mode == "prayer") s.next!!.at else s.fastingDay!!.instant("Maghrib")!!
+            assertEquals(
+                Duration.between(early, deadline).toMillis(),
+                clock.base - android.os.SystemClock.elapsedRealtime(),
+            )
+            val small =
+                NativeWidgetRenderer.build(context, 42, s, 140, 80)
+                    .apply(context, FrameLayout(context))
+            assertEquals(View.GONE, small.findViewById<View>(R.id.compact_countdown).visibility)
+        }
+        val view =
+            NativeWidgetRenderer.build(context, 42, snapshot("ramadan"), 180, 220)
+                .apply(context, FrameLayout(context))
+        assertEquals(View.GONE, view.findViewById<View>(R.id.compact_countdown).visibility)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun prayerOnlyRowsUseAvailableHeightAndCombinedModeKeepsRowsCompact() {
+        val s = snapshot(compact = false)
+        for (h in listOf(400, 500, 600)) {
+            val density = context.resources.displayMetrics.density
+            val width = (330 * density).toInt()
+            val height = (h * density).toInt()
+            val view =
+                NativeWidgetRenderer.build(context, 42, s, 330, h)
+                    .apply(context, AppWidgetHostView(context)) as ViewGroup
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, width, height)
+            val list = view.findViewById<ListView>(R.id.widget_list)
+            var total = 0
+            for (i in 0 until list.adapter.count) {
+                val row = list.adapter.getView(i, null, list)
+                row.measure(
+                    View.MeasureSpec.makeMeasureSpec(list.width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                )
+                total += row.measuredHeight
+            }
+            assertTrue(
+                "$h dp: rows $total exceed list ${list.height}, scale ${context.resources.configuration.fontScale}, subtitle ${view.findViewById<View>(R.id.widget_subtitle).height}",
+                total <= list.height,
+            )
+            assertTrue("$h dp: unused ${list.height - total}", list.height - total <= 24 * density)
+        }
+        val row = nativeWidgetRows(s).first()
+        fun measuredHeight(snapshot: NativeWidgetSnapshot): Int {
+            val view =
+                NativeWidgetRenderer.row(context, row, snapshot, 330, 600)
+                    .apply(context, FrameLayout(context))
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(330, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            return view.measuredHeight
+        }
+        assertTrue(
+            measuredHeight(s.copy(options = s.options.copy(mode = "combined"))) < measuredHeight(s)
+        )
+    }
 }
