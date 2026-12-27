@@ -1,0 +1,9 @@
+<resources>
+    <!-- Read on Android 12+ only, where the versions below take their colours from the wallpaper. -->
+    <color name="widget_text">#152E29</color>
+    <color name="widget_muted">#46645A</color>
+    <color name="widget_accent">#006B50</color>
+    <color name="widget_divider">#E8F2EC</color>
+    <color name="widget_panel">#F3F9F6</color>
+    <color name="widget_active">#D5EFE3</color>
+</resources>

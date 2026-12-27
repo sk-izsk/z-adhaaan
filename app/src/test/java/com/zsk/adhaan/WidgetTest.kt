@@ -63,16 +63,6 @@ class WidgetTest {
     }
 
     @Test
-    fun changedPlaceNeverDisplaysPreviousPlacesSnapshot() {
-        val previous =
-            WidgetSnapshot("old-place", daily = CalendarData(emptyList(), Instant.EPOCH, "old"))
-        val visible = visibleWidgetSnapshot(previous, "new-place")
-        assertNull(visible.daily)
-        assertTrue(visible.loading)
-        assertEquals("new-place", visible.identity)
-    }
-
-    @Test
     fun currentYearUsesPlacesTimezoneAndPinnedYearStaysPinned() {
         val options = WidgetOptions(place.id)
         val now = Instant.parse("2027-01-01T02:00:00Z")

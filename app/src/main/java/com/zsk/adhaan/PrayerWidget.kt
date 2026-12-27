@@ -182,11 +182,8 @@ class WidgetTableService : RemoteViewsService() {
     }
 }
 
-object WidgetUpdates {
-    suspend fun update(context: Context) {
-        updateWidgetSnapshots(context)
-    }
-}
+// Without exact-alarm access, a plain inexact alarm may run hours late; this caps the delay.
+private const val BOUNDARY_WINDOW = 10 * 60_000L
 
 fun scheduleWidgetBoundary(context: Context, id: Int, next: Instant) {
     val prefs = context.getSharedPreferences("widget-boundaries", Context.MODE_PRIVATE)
@@ -207,9 +204,9 @@ fun scheduleWidgetBoundary(context: Context, id: Int, next: Instant) {
     try {
         if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms())
             manager.setExact(AlarmManager.RTC, at, pending)
-        else manager.set(AlarmManager.RTC, at, pending)
+        else manager.setWindow(AlarmManager.RTC, at, BOUNDARY_WINDOW, pending)
     } catch (e: SecurityException) {
-        manager.set(AlarmManager.RTC, at, pending)
+        manager.setWindow(AlarmManager.RTC, at, BOUNDARY_WINDOW, pending)
     }
 }
 

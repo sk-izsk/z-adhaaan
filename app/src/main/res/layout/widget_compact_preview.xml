@@ -18,6 +18,7 @@
             <TextView android:id="@+id/compact_iftar" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="5:49 AM" android:textSize="23sp" android:textColor="#70E2C3" android:gravity="center_vertical" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="23sp" android:autoSizeStepGranularity="1sp" android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
+    <include layout="@layout/widget_steps_preview" />
     <Chronometer android:id="@+id/compact_countdown" android:layout_width="match_parent" android:layout_height="24dp" android:visibility="gone" android:textSize="14sp" android:textColor="#B5CCC5" android:gravity="center_vertical" android:includeFontPadding="false" android:maxLines="1" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp" />
     <TextView android:id="@+id/widget_status" android:layout_width="match_parent" android:layout_height="18dp" android:text="Tomorrow" android:textSize="12sp" android:textColor="#B5CCC5" android:gravity="center_vertical" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="12sp" android:autoSizeStepGranularity="1sp" />
 </LinearLayout>

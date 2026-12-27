@@ -9,54 +9,91 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReminderEditor(p: Place, change: (Place) -> Unit) {
-    Text("Advance reminders", style = MaterialTheme.typography.titleMedium)
+    SectionTitle("Advance reminders")
     SmallText(
         "Enable only the places you want alerts for. Swiping to another place won't change alerts. Fajr/Sehri and Maghrib/Iftar alerts at the same moment are combined."
     )
     ToggleRow("Prayer reminders", p.reminders) { change(p.copy(reminders = it)) }
     if (p.reminders) {
-        NumberSetting("Minutes before prayer", p.prayerMinutes, 0..60) {
-            change(p.copy(prayerMinutes = it))
-        }
-        prayerNames.forEach { name ->
-            ToggleRow(name, name in p.enabledPrayers) { enabled ->
-                change(
-                    p.copy(
-                        enabledPrayers =
-                            if (enabled) p.enabledPrayers + name else p.enabledPrayers - name
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            prayerNames.forEach { name ->
+                PrayerChip(name, name in p.enabledPrayers) { enabled ->
+                    change(
+                        p.copy(
+                            enabledPrayers =
+                                if (enabled) p.enabledPrayers + name else p.enabledPrayers - name
+                        )
                     )
-                )
+                }
             }
+        }
+        NumberSetting("Time before prayer", p.prayerMinutes, 0..60) {
+            change(p.copy(prayerMinutes = it))
         }
     }
     ToggleRow("Before Sehri cutoff", p.sehriReminder) { change(p.copy(sehriReminder = it)) }
     if (p.sehriReminder) {
-        Choice(
-            "Sehri reminder based on",
-            if (p.sehriUsesImsak) "Provider Imsak" else "Fajr",
-            listOf("fajr" to "Fajr", "imsak" to "Provider Imsak · precautionary"),
+        SmallText("Sehri reminder based on")
+        Segmented(
+            listOf("fajr" to "Fajr", "imsak" to "Provider Imsak, precautionary"),
+            if (p.sehriUsesImsak) "imsak" else "fajr",
         ) {
             change(p.copy(sehriUsesImsak = it == "imsak"))
         }
-        NumberSetting("Minutes before Sehri cutoff", p.sehriMinutes, 0..90) {
+        NumberSetting("Time before Sehri cutoff", p.sehriMinutes, 0..90) {
             change(p.copy(sehriMinutes = it))
         }
     }
     ToggleRow("Before Iftar", p.iftarReminder) { change(p.copy(iftarReminder = it)) }
     if (p.iftarReminder)
-        NumberSetting("Minutes before Iftar", p.iftarMinutes, 0..60) {
+        NumberSetting("Time before Iftar", p.iftarMinutes, 0..60) {
             change(p.copy(iftarMinutes = it))
         }
     ReminderPermissions()
+}
+
+@Composable
+private fun PrayerChip(name: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .background(if (on) colors.primary.copy(alpha = .16f) else Color.Transparent)
+                .border(
+                    1.dp,
+                    if (on) colors.primary else colors.outline,
+                    RoundedCornerShape(12.dp),
+                )
+                .toggleable(on, role = Role.Checkbox, onValueChange = onChange)
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = colors.primary)
+            Text(name, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }
 
 @Composable
@@ -88,7 +125,7 @@ fun ReminderPermissions() {
                 context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
         }
     SmallText(
-        "Notifications: ${if(enabled) "allowed" else "not allowed"} · Timing: ${if(exact) "precise" else "approximate"}"
+        "Notifications ${if (enabled) "allowed" else "not allowed"}, timing ${if (exact) "precise" else "approximate"}."
     )
     if (!enabled)
         TextButton({

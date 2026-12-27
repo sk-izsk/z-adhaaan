@@ -3,13 +3,21 @@ package com.zsk.adhaan
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.*
+import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.ColorRes
+import androidx.annotation.RequiresApi
+import com.zsk.adhaan.WidgetColors.Accent
+import com.zsk.adhaan.WidgetColors.Active
+import com.zsk.adhaan.WidgetColors.Divider
+import com.zsk.adhaan.WidgetColors.Ink
+import com.zsk.adhaan.WidgetColors.Muted
+import com.zsk.adhaan.WidgetColors.Panel
 import java.time.*
 import kotlinx.coroutines.*
 
@@ -23,7 +31,6 @@ object NativeWidgets {
             LargeWidgetReceiver::class.java,
             TallWidgetReceiver::class.java,
         )
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun ids(context: Context): List<Int> {
         val manager = AppWidgetManager.getInstance(context)
@@ -49,14 +56,6 @@ object NativeWidgets {
                 WideWidgetReceiver::class.java,
             )
             .any { it.name == name }
-    }
-
-    fun requestAll(context: Context) {
-        scope.launch { for (id in ids(context)) render(context, id) }
-    }
-
-    fun request(context: Context, id: Int) {
-        scope.launch { render(context.applicationContext, id) }
     }
 
     suspend fun cached(context: Context, id: Int): NativeWidgetSnapshot {
@@ -145,7 +144,7 @@ fun nativeWidgetPalette(
             if (lightWallpaper) 0xFF152E29.toInt() else 0xFFF2F8F4.toInt(),
             if (lightWallpaper) 0xFF334E45.toInt() else 0xFFD8E8E2.toInt(),
             if (lightWallpaper) 0xFF006B50.toInt() else 0xFF70E2C3.toInt(),
-            Color.TRANSPARENT,
+            android.R.color.transparent,
             if (lightWallpaper) 0x33243C34 else 0x33FFFFFF,
             android.R.color.transparent,
         )
@@ -162,7 +161,7 @@ fun nativeWidgetPalette(
             0xFFF2F8F4.toInt(),
             0xFFB5CCC5.toInt(),
             0xFF70E2C3.toInt(),
-            0xFF163E34.toInt(),
+            R.drawable.widget_row_active_dark,
             0xFF183038.toInt(),
             if (appearance == Appearance.AMOLED) R.drawable.widget_background_amoled
             else R.drawable.widget_background_dark,
@@ -172,11 +171,113 @@ fun nativeWidgetPalette(
             0xFF152E29.toInt(),
             0xFF46645A.toInt(),
             0xFF006B50.toInt(),
-            0xFFD5EFE3.toInt(),
+            R.drawable.widget_row_active_light,
             0xFFE8F2EC.toInt(),
             R.drawable.widget_background_light,
         )
 }
+
+/** One colour role: the app's own day and night values, and the wallpaper colours for each. */
+private class WidgetColor(
+    val day: Int,
+    val night: Int,
+    @ColorRes val wallpaper: Int,
+    @ColorRes val wallpaperDay: Int,
+    @ColorRes val wallpaperNight: Int,
+)
+
+@RequiresApi(31)
+private object WidgetColors {
+    val Ink =
+        WidgetColor(
+            0xFF152E29.toInt(),
+            0xFFF2F8F4.toInt(),
+            R.color.widget_text,
+            android.R.color.system_neutral1_900,
+            android.R.color.system_neutral1_50,
+        )
+    val Muted =
+        WidgetColor(
+            0xFF46645A.toInt(),
+            0xFFB5CCC5.toInt(),
+            R.color.widget_muted,
+            android.R.color.system_neutral2_700,
+            android.R.color.system_neutral2_200,
+        )
+    val Accent =
+        WidgetColor(
+            0xFF006B50.toInt(),
+            0xFF70E2C3.toInt(),
+            R.color.widget_accent,
+            android.R.color.system_accent1_600,
+            android.R.color.system_accent1_200,
+        )
+    val Divider =
+        WidgetColor(
+            0xFFE8F2EC.toInt(),
+            0xFF183038.toInt(),
+            R.color.widget_divider,
+            android.R.color.system_neutral2_100,
+            android.R.color.system_neutral2_800,
+        )
+    val Panel =
+        WidgetColor(
+            0xFFF3F9F6.toInt(),
+            0xFF0D2026.toInt(),
+            R.color.widget_panel,
+            android.R.color.system_neutral1_50,
+            android.R.color.system_neutral1_900,
+        )
+    val Active =
+        WidgetColor(
+            0xFFD5EFE3.toInt(),
+            0xFF163E34.toInt(),
+            R.color.widget_active,
+            android.R.color.system_accent1_100,
+            android.R.color.system_accent1_700,
+        )
+}
+
+private val NativeWidgetSnapshot.appearance
+    get() = options.effectiveAppearance(settings.appearance)
+
+/** The wallpaper version of [color] for this widget's light, dark or automatic look. */
+private fun NativeWidgetSnapshot.wallpaperColor(color: WidgetColor) =
+    when (appearance) {
+        Appearance.SYSTEM -> color.wallpaper
+        Appearance.LIGHT -> color.wallpaperDay
+        else -> color.wallpaperNight
+    }
+
+@RequiresApi(31)
+private fun RemoteViews.paint(
+    view: Int,
+    method: String,
+    color: WidgetColor,
+    s: NativeWidgetSnapshot,
+) {
+    if (s.settings.wallpaper) setColor(view, method, s.wallpaperColor(color))
+    else if (s.appearance == Appearance.SYSTEM) setColorInt(view, method, color.day, color.night)
+}
+
+/** Recolours the rounded background, or clears an earlier tint. True black stays black. */
+@RequiresApi(31)
+private fun RemoteViews.tintBackground(view: Int, color: WidgetColor?, s: NativeWidgetSnapshot) {
+    val black = view == R.id.widget_root && s.appearance == Appearance.AMOLED
+    if (color != null && s.settings.wallpaper && s.options.background && !black)
+        setColorStateList(view, "setBackgroundTintList", s.wallpaperColor(color))
+    else setColorStateList(view, "setBackgroundTintList", null as ColorStateList?)
+}
+
+private val stepViews =
+    listOf(
+        R.id.compact_step_1,
+        R.id.compact_step_2,
+        R.id.compact_step_3,
+        R.id.compact_step_4,
+        R.id.compact_step_5,
+        R.id.compact_step_6,
+    )
 
 object NativeWidgetRenderer {
     fun forOptions(
@@ -215,7 +316,7 @@ object NativeWidgetRenderer {
         val colors = nativeWidgetPalette(context, s.options, s.settings)
         views.setInt(R.id.widget_root, "setBackgroundResource", colors.background)
         views.setBoolean(R.id.widget_root, "setClipToOutline", s.options.background)
-        views.setTextViewText(R.id.widget_title, s.place?.name?.substringBefore(",") ?: "Z Adhaan")
+        views.setTextViewText(R.id.widget_title, s.place?.name?.substringBefore(",") ?: "Z Azan")
         views.setTextColor(R.id.widget_title, colors.text)
         views.setInt(R.id.widget_refresh, "setColorFilter", colors.muted)
         views.setInt(R.id.widget_settings, "setColorFilter", colors.muted)
@@ -363,6 +464,7 @@ object NativeWidgetRenderer {
                     ((fasting && s.fastingDay == null) || (!fasting && s.next == null))
             )
                 views.setTextViewText(R.id.widget_status, "Tap to open app")
+            if (!fasting && height >= 150) showSteps(views, s, colors.accent)
             followSystemColors(views, s, true)
             return views
         }
@@ -450,14 +552,34 @@ object NativeWidgetRenderer {
         return views
     }
 
+    /** The day's six times as bars: brightest now, half-bright when passed, faint when ahead. */
+    private fun showSteps(views: RemoteViews, s: NativeWidgetSnapshot, accent: Int) {
+        val p = s.place ?: return
+        val day = s.fastingDay ?: return
+        val current = currentPrayer(day, s.daily!!.days, p, s.now)
+        views.setViewVisibility(R.id.compact_steps, View.VISIBLE)
+        displayNames.zip(stepViews).forEach { (name, view) ->
+            val passed = day.instant(name)?.let { it <= s.now } ?: false
+            views.setInt(view, "setColorFilter", accent)
+            views.setInt(
+                view,
+                "setImageAlpha",
+                if (name == current) 255 else if (passed) 128 else 48,
+            )
+        }
+    }
+
+    /** Colours the home screen resolves itself: day or night, and the wallpaper's. */
     private fun followSystemColors(views: RemoteViews, s: NativeWidgetSnapshot, compact: Boolean) {
-        if (
-            Build.VERSION.SDK_INT < 31 ||
-                !s.options.background ||
-                s.options.effectiveAppearance(s.settings.appearance) != Appearance.SYSTEM
-        )
-            return
-        views.setInt(R.id.widget_root, "setBackgroundResource", R.drawable.widget_background_system)
+        if (Build.VERSION.SDK_INT < 31) return
+        views.tintBackground(R.id.widget_root, Panel, s)
+        if (!s.options.background) return
+        if (!s.settings.wallpaper && s.appearance == Appearance.SYSTEM)
+            views.setInt(
+                R.id.widget_root,
+                "setBackgroundResource",
+                R.drawable.widget_background_system,
+            )
         val text =
             if (compact) listOf(R.id.widget_title, R.id.compact_time, R.id.compact_sehri)
             else listOf(R.id.widget_title)
@@ -473,15 +595,6 @@ object NativeWidgetRenderer {
         val accent =
             if (compact) listOf(R.id.compact_event, R.id.compact_iftar)
             else listOf(R.id.widget_subtitle)
-        text.forEach {
-            views.setColorInt(it, "setTextColor", 0xFF152E29.toInt(), 0xFFF2F8F4.toInt())
-        }
-        muted.forEach {
-            views.setColorInt(it, "setTextColor", 0xFF46645A.toInt(), 0xFFB5CCC5.toInt())
-        }
-        accent.forEach {
-            views.setColorInt(it, "setTextColor", 0xFF006B50.toInt(), 0xFF70E2C3.toInt())
-        }
         val icons =
             if (compact) listOf(R.id.widget_refresh, R.id.widget_settings)
             else
@@ -491,9 +604,11 @@ object NativeWidgetRenderer {
                     R.id.widget_previous,
                     R.id.widget_next,
                 )
-        icons.forEach {
-            views.setColorInt(it, "setColorFilter", 0xFF46645A.toInt(), 0xFFB5CCC5.toInt())
-        }
+        text.forEach { views.paint(it, "setTextColor", Ink, s) }
+        muted.forEach { views.paint(it, "setTextColor", Muted, s) }
+        accent.forEach { views.paint(it, "setTextColor", Accent, s) }
+        icons.forEach { views.paint(it, "setColorFilter", Muted, s) }
+        if (compact) stepViews.forEach { views.paint(it, "setColorFilter", Accent, s) }
     }
 
     fun row(
@@ -537,8 +652,8 @@ object NativeWidgetRenderer {
             }
             setInt(
                 R.id.widget_row,
-                "setBackgroundColor",
-                if (row.active) colors.highlight else Color.TRANSPARENT,
+                "setBackgroundResource",
+                if (row.active) colors.highlight else android.R.color.transparent,
             )
             setInt(R.id.row_divider, "setBackgroundColor", colors.divider)
             if (Build.VERSION.SDK_INT >= 31 && row.screen == "today" && !row.heading)
@@ -555,36 +670,25 @@ object NativeWidgetRenderer {
                         .coerceAtLeast(24f * context.resources.configuration.fontScale + 16f),
                     TypedValue.COMPLEX_UNIT_DIP,
                 )
-            if (
-                Build.VERSION.SDK_INT >= 31 &&
-                    s.options.background &&
-                    s.options.effectiveAppearance(s.settings.appearance) == Appearance.SYSTEM
-            ) {
-                val pair =
-                    when {
-                        row.active -> 0xFF006B50.toInt() to 0xFF70E2C3.toInt()
-                        row.heading -> 0xFF46645A.toInt() to 0xFFB5CCC5.toInt()
-                        else -> 0xFF152E29.toInt() to 0xFFF2F8F4.toInt()
-                    }
-                for (view in listOf(R.id.row_label, R.id.row_middle, R.id.row_value)) setColorInt(
-                    view,
-                    "setTextColor",
-                    pair.first,
-                    pair.second,
-                )
-                if (row.active)
-                    setColorInt(
-                        R.id.widget_row,
-                        "setBackgroundColor",
-                        0xFFD5EFE3.toInt(),
-                        0xFF163E34.toInt(),
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Rows are reused, so an inactive one must also drop its old tint.
+                tintBackground(R.id.widget_row, Active.takeIf { row.active }, s)
+                if (s.options.background) {
+                    val ink = if (row.active) Accent else if (row.heading) Muted else Ink
+                    for (view in listOf(R.id.row_label, R.id.row_middle, R.id.row_value)) paint(
+                        view,
+                        "setTextColor",
+                        ink,
+                        s,
                     )
-                setColorInt(
-                    R.id.row_divider,
-                    "setBackgroundColor",
-                    0xFFE8F2EC.toInt(),
-                    0xFF183038.toInt(),
-                )
+                    if (row.active && !s.settings.wallpaper && s.appearance == Appearance.SYSTEM)
+                        setInt(
+                            R.id.widget_row,
+                            "setBackgroundResource",
+                            R.drawable.widget_row_active_system,
+                        )
+                    paint(R.id.row_divider, "setBackgroundColor", Divider, s)
+                }
             }
             if (!row.heading)
                 setOnClickFillInIntent(

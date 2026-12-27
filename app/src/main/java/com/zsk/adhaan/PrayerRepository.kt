@@ -15,13 +15,16 @@ suspend fun getJson(url: String): JSONObject =
         try {
             connection.connectTimeout = 15000
             connection.readTimeout = 20000
-            connection.setRequestProperty("User-Agent", "Z-Adhaan/0.1 (Android prayer calendar)")
+            connection.setRequestProperty("User-Agent", "Z-Azan/0.2 (Android prayer calendar)")
             val code = connection.responseCode
             if (code == 429) error("Provider rate limit reached. Try again later.")
             check(code in 200..299) { "Provider returned HTTP $code" }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             check(body.length < 8_000_000) { "Provider response too large" }
             JSONObject(body)
+        } catch (e: java.io.IOException) {
+            // The original message names hosts and ports, which helps nobody using the app.
+            throw java.io.IOException("Couldn't reach the provider. Check your connection.", e)
         } finally {
             connection.disconnect()
         }
@@ -103,19 +106,47 @@ class PrayerRepository(private val dao: CacheDao) {
     private fun cacheKey(p: Place, kind: String) =
         "${p.provider}/${p.latitude}/${p.longitude}/${p.timezone}/${p.method}/${p.school}/${p.highLatitude}/${p.offsets}/${p.myQuranId}/$kind"
 
-    // Cache-only reads deliberately bypass the network mutex so widgets can render immediately.
-    private suspend fun cachedMonth(p: Place, month: YearMonth): CalendarData? {
-        val value = dao.get(cacheKey(p, month.toString())) ?: return null
+    // Decoding a month takes long enough to drop frames, so it runs off the main thread and the
+    // last few results are shared by the screens and every widget.
+    private val decoded =
+        java.util.Collections.synchronizedMap(
+            object : LinkedHashMap<String, Pair<Long, List<PrayerDay>>>(16, .75f, true) {
+                override fun removeEldestEntry(
+                    eldest: Map.Entry<String, Pair<Long, List<PrayerDay>>>
+                ) = size > 12
+            }
+        )
+
+    private fun parse(p: Place, json: JSONObject) =
+        if (p.provider == Provider.ALADHAN) parseAladhan(json) else parseMyQuran(json, p.timezone)
+
+    private fun CachedCalendar.isFresh() = Instant.now().toEpochMilli() - fetched < 86400000
+
+    private suspend fun saved(
+        p: Place,
+        row: CachedCalendar,
+        stale: Boolean = !row.isFresh(),
+        warning: String? = null,
+    ): CalendarData {
         val days =
-            if (p.provider == Provider.ALADHAN) parseAladhan(JSONObject(value.json))
-            else parseMyQuran(JSONObject(value.json), p.timezone)
+            decoded[row.key]?.takeIf { it.first == row.fetched }?.second
+                ?: withContext(Dispatchers.Default) { parse(p, JSONObject(row.json)) }
+                    .also { decoded[row.key] = row.fetched to it }
         return CalendarData(
             days,
-            Instant.ofEpochMilli(value.fetched),
+            Instant.ofEpochMilli(row.fetched),
             p.provider.title,
-            Instant.now().toEpochMilli() - value.fetched >= 86400000,
+            stale,
+            warning,
         )
     }
+
+    /** Drops calendars nobody has refreshed for over a year; newer ones stay for offline use. */
+    suspend fun prune() = dao.prune(Instant.now().minus(Duration.ofDays(400)).toEpochMilli())
+
+    // Cache-only reads deliberately bypass the network mutex so widgets can render immediately.
+    private suspend fun cachedMonth(p: Place, month: YearMonth): CalendarData? =
+        dao.get(cacheKey(p, month.toString()))?.let { saved(p, it) }
 
     suspend fun cachedAround(p: Place, date: LocalDate): CalendarData? {
         val current = cachedMonth(p, YearMonth.from(date)) ?: return null
@@ -136,13 +167,7 @@ class PrayerRepository(private val dao: CacheDao) {
     suspend fun cachedRamadanAdjusted(p: Place, year: Int): CalendarData? {
         val base =
             if (p.provider == Provider.ALADHAN) {
-                val value = dao.get(cacheKey(p, "ramadan/$year")) ?: return null
-                CalendarData(
-                    parseAladhan(JSONObject(value.json)),
-                    Instant.ofEpochMilli(value.fetched),
-                    p.provider.title,
-                    Instant.now().toEpochMilli() - value.fetched >= 86400000,
-                )
+                saved(p, dao.get(cacheKey(p, "ramadan/$year")) ?: return null)
             } else {
                 val h = HijrahDate.from(LocalDate.of(year, 1, 1)).get(ChronoField.YEAR_OF_ERA)
                 val starts =
@@ -206,19 +231,8 @@ class PrayerRepository(private val dao: CacheDao) {
             .withLock {
                 val key = cacheKey(p, month.toString())
                 val cached = dao.get(key)
-                fun decode(json: String) =
-                    if (p.provider == Provider.ALADHAN) parseAladhan(JSONObject(json))
-                    else parseMyQuran(JSONObject(json), p.timezone)
-                if (
-                    !fresh &&
-                        cached != null &&
-                        Instant.now().toEpochMilli() - cached.fetched < 86400000
-                )
-                    return@withLock CalendarData(
-                        decode(cached.json),
-                        Instant.ofEpochMilli(cached.fetched),
-                        p.provider.title,
-                    )
+                if (!fresh && cached != null && cached.isFresh())
+                    return@withLock saved(p, cached, stale = false)
                 try {
                     val url =
                         if (p.provider == Provider.ALADHAN)
@@ -230,7 +244,7 @@ class PrayerRepository(private val dao: CacheDao) {
                             "https://api.myquran.com/v2/sholat/jadwal/${p.myQuranId}/${month.year}/${month.monthValue}"
                         }
                     val response = getJson(url)
-                    val days = decode(response.toString())
+                    val days = withContext(Dispatchers.Default) { parse(p, response) }
                     check(
                         days.size == month.lengthOfMonth() &&
                             days.map { it.date } ==
@@ -244,13 +258,7 @@ class PrayerRepository(private val dao: CacheDao) {
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     if (cached == null) throw e
-                    CalendarData(
-                        decode(cached.json),
-                        Instant.ofEpochMilli(cached.fetched),
-                        p.provider.title,
-                        true,
-                        e.message,
-                    )
+                    saved(p, cached, stale = true, warning = e.message)
                 }
             }
 
@@ -338,18 +346,11 @@ class PrayerRepository(private val dao: CacheDao) {
         val key = cacheKey(p, "ramadan/$year")
         val cached = dao.get(key)
         try {
-            if (
-                !fresh && cached != null && Instant.now().toEpochMilli() - cached.fetched < 86400000
-            )
-                return CalendarData(
-                    parseAladhan(JSONObject(cached.json)),
-                    Instant.ofEpochMilli(cached.fetched),
-                    p.provider.title,
-                )
+            if (!fresh && cached != null && cached.isFresh()) return saved(p, cached, stale = false)
             // Resolve actual Gregorian/Hijri mapping, including years with two Ramadan starts.
             val annual = getJson("https://api.aladhan.com/v1/calendar/$year?${params(p)}")
             check(annual.optInt("code") == 200) { "Future calendar unavailable" }
-            val mapped = parseAnnualAladhan(annual)
+            val mapped = withContext(Dispatchers.Default) { parseAnnualAladhan(annual) }
             val years = ramadanYearsStartingIn(mapped, year)
             check(years.isNotEmpty()) { "Provider did not identify Ramadan in this year" }
             val raw = JSONArray()
@@ -368,20 +369,17 @@ class PrayerRepository(private val dao: CacheDao) {
                 val a = response.getJSONArray("data")
                 for (i in 0 until a.length()) raw.put(a.getJSONObject(i))
             }
-            val packed = JSONObject().put("code", 200).put("data", raw)
-            val now = Instant.now()
-            dao.put(CachedCalendar(key, packed.toString(), now.toEpochMilli()))
-            return CalendarData(parseAladhan(packed), now, p.provider.title)
+            val row =
+                withContext(Dispatchers.Default) {
+                    val packed = JSONObject().put("code", 200).put("data", raw)
+                    CachedCalendar(key, packed.toString(), Instant.now().toEpochMilli())
+                }
+            dao.put(row)
+            return saved(p, row, stale = false)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             if (cached == null) throw e
-            return CalendarData(
-                parseAladhan(JSONObject(cached.json)),
-                Instant.ofEpochMilli(cached.fetched),
-                p.provider.title,
-                true,
-                e.message,
-            )
+            return saved(p, cached, stale = true, warning = e.message)
         }
     }
 }

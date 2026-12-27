@@ -10,7 +10,6 @@ import android.view.Surface
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,10 +20,19 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -125,9 +133,13 @@ fun QiblaScreen(places: List<Place>) {
             lifecycle.removeObserver(observer)
         }
     }
-    val lat = preview?.latitude ?: origin?.latitude
-    val lon = preview?.longitude ?: origin?.longitude
-    val target = if (lat != null && lon != null) bearingToKaaba(lat, lon) else null
+    val target by remember {
+        derivedStateOf {
+            val lat = preview?.latitude ?: origin?.latitude
+            val lon = preview?.longitude ?: origin?.longitude
+            if (lat != null && lon != null) bearingToKaaba(lat, lon) else null
+        }
+    }
     var heading by remember { mutableStateOf<Double?>(null) }
     var accuracy by remember { mutableIntStateOf(SensorManager.SENSOR_STATUS_UNRELIABLE) }
     var sensorAvailable by remember { mutableStateOf(true) }
@@ -233,90 +245,84 @@ fun QiblaScreen(places: List<Place>) {
             lifecycle.removeObserver(observer)
         }
     }
-    val delta = if (target != null && heading != null) angleDifference(target, heading!!) else null
-    val freshOrigin =
-        origin?.let {
-            java.time.Duration.between(java.time.Instant.ofEpochMilli(it.time), now).seconds in
-                0..600
-        } ?: false
-    val reliable = accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM && freshOrigin
-    val aligned = delta != null && abs(delta) < 4 && reliable
-    val haptic = LocalHapticFeedback.current
-    LaunchedEffect(aligned) {
-        if (aligned) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-    }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Text("Find your Qibla", style = MaterialTheme.typography.headlineMedium)
-        SmallText(
-            if (preview != null) "Saved-place preview · ${preview!!.name}"
-            else if (origin != null) "Current location · accuracy ±${origin!!.accuracy.toInt()} m"
-            else "Use your current location for live direction."
-        )
-        val primary = MaterialTheme.colorScheme.primary
-        val outline = MaterialTheme.colorScheme.outline
-        val gold = MaterialTheme.colorScheme.secondary
-        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize().padding(12.dp)) {
-                val r = size.minDimension / 2 - 12
-                val c = center
-                drawCircle(outline.copy(alpha = .4f), r, style = Stroke(2.dp.toPx()))
-                for (i in 0 until 72) {
-                    val a = Math.toRadians(i * 5.0)
-                    val len = if (i % 18 == 0) 22 else if (i % 6 == 0) 14 else 6
-                    drawLine(
-                        outline,
-                        Offset(
-                            c.x + sin(a).toFloat() * (r - len),
-                            c.y - cos(a).toFloat() * (r - len),
-                        ),
-                        Offset(c.x + sin(a).toFloat() * r, c.y - cos(a).toFloat() * r),
-                        if (i % 18 == 0) 3.dp.toPx() else 1.dp.toPx(),
-                    )
-                }
-                if (delta != null) {
-                    val a = Math.toRadians(delta)
-                    val end =
-                        Offset(c.x + sin(a).toFloat() * r * .75f, c.y - cos(a).toFloat() * r * .75f)
-                    drawLine(if (aligned) primary else gold, c, end, 5.dp.toPx())
-                    drawCircle(if (aligned) primary else gold, 10.dp.toPx(), end)
-                }
-                drawCircle(primary, 7.dp.toPx())
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    target?.let { "${it.roundToInt()}°" } ?: "—",
-                    style = MaterialTheme.typography.headlineLarge,
-                )
-                SmallText("from true north")
-            }
-            Text(
-                "PHONE TOP",
-                Modifier.align(Alignment.TopCenter),
-                style = MaterialTheme.typography.labelSmall,
-            )
+    // The sensor reports many times a second. Only the dial follows every reading; the text below
+    // recomposes when its wording changes.
+    fun delta() = target?.let { t -> heading?.let { angleDifference(t, it) } }
+    val freshOrigin by remember {
+        derivedStateOf {
+            // Now is only updated once a minute, so a new location may be slightly ahead of it.
+            origin?.let {
+                java.time.Duration.between(java.time.Instant.ofEpochMilli(it.time), now).seconds in
+                    -60..600
+            } ?: false
         }
-        Text(
+    }
+    val reliable by remember {
+        derivedStateOf { accuracy >= SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM && freshOrigin }
+    }
+    val aligned by remember {
+        derivedStateOf { delta()?.let { abs(it) < 4 && reliable } ?: false }
+    }
+    val status by remember {
+        derivedStateOf {
+            val turn = delta()
             when {
                 preview != null -> "Bearing preview"
                 !sensorAvailable -> "Compass sensor unavailable"
                 origin == null -> "Location needed"
                 !freshOrigin -> "Refresh your location"
-                heading == null -> "Waiting for compass…"
+                turn == null -> "Waiting for compass…"
                 !reliable -> "Compass needs calibration"
                 aligned -> "You're facing Qibla"
-                delta!! < 0 -> "Turn left ${abs(delta).roundToInt()}°"
-                else -> "Turn right ${delta.roundToInt()}°"
-            },
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
+                turn < 0 -> "Turn left ${abs(turn).roundToInt()}°"
+                else -> "Turn right ${turn.roundToInt()}°"
+            }
+        }
+    }
+    val live by remember { derivedStateOf { heading != null } }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(aligned) {
+        if (aligned) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    Column(
+        Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        SmallText(
+            preview?.let { "Saved-place preview, ${it.name}" }
+                ?: origin?.let { "Current location, accurate to ${it.accuracy.toInt()} m" }
+                ?: "Use your current location for live direction."
         )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Without a live heading the dial shows north at the top, not the phone's direction.
+            Text(
+                if (live) "Phone top" else "North up",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            CompassDial({ heading }, ::delta, aligned)
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                status,
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            target?.let {
+                Text(
+                    "${it.roundToInt()}° from true north",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        message?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+        }
         Button(
             {
                 preview = null
@@ -335,6 +341,7 @@ fun QiblaScreen(places: List<Place>) {
                         )
                     )
             },
+            Modifier.fillMaxWidth().heightIn(min = 50.dp),
             enabled = !locating,
         ) {
             Icon(Icons.Outlined.MyLocation, null)
@@ -349,9 +356,102 @@ fun QiblaScreen(places: List<Place>) {
             ) { id ->
                 preview = places.first { it.id == id }
             }
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         SmallText(
             "Qibla points toward the Kaaba in Makkah. Hold your phone flat and away from magnets or metal. Move it in a figure eight if calibration is needed. A saved-place preview shows a bearing, not live guidance at your current position."
         )
     }
+}
+
+/** A compass rose that turns with the phone. The Kaaba is marked only while a heading is live. */
+@Composable
+private fun CompassDial(heading: () -> Double?, delta: () -> Double?, aligned: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.titleMedium
+    Spacer(
+        Modifier.widthIn(max = 340.dp)
+            .fillMaxWidth()
+            .aspectRatio(1f)
+            .semantics { contentDescription = "Compass" }
+            .drawWithCache {
+                val unit = size.minDimension / 292
+                val center = Offset(size.width / 2, size.height / 2)
+                val letters =
+                    listOf("N", "E", "S", "W").map {
+                        measurer.measure(
+                            it,
+                            style.copy(
+                                color =
+                                    if (it == "N") colors.onBackground else colors.onSurfaceVariant
+                            ),
+                        )
+                    }
+                val ticks =
+                    Path().apply {
+                        for (i in 0 until 72) {
+                            val a = Math.toRadians(i * 5.0)
+                            val x = sin(a).toFloat() * unit
+                            val y = -cos(a).toFloat() * unit
+                            val inner = if (i % 6 == 0) 114 else 122
+                            moveTo(center.x + x * inner, center.y + y * inner)
+                            lineTo(center.x + x * 128, center.y + y * 128)
+                        }
+                    }
+                val top =
+                    Path().apply {
+                        moveTo(center.x, 2 * unit)
+                        lineTo(center.x + 8 * unit, 15 * unit)
+                        lineTo(center.x - 8 * unit, 15 * unit)
+                        close()
+                    }
+                val accent = if (aligned) colors.primary else colors.secondary
+                onDrawBehind {
+                    val turn = -(heading() ?: 0.0)
+                    if (aligned) drawCircle(colors.primary.copy(alpha = .18f), 137 * unit)
+                    drawCircle(
+                        if (aligned) colors.primary else colors.outlineVariant,
+                        137 * unit,
+                        style = Stroke((if (aligned) 7 else 2) * unit),
+                    )
+                    rotate(turn.toFloat()) {
+                        drawPath(ticks, colors.onSurfaceVariant, style = Stroke(1.5f * unit))
+                    }
+                    letters.forEachIndexed { i, letter ->
+                        val a = Math.toRadians(i * 90 + turn)
+                        drawText(
+                            letter,
+                            topLeft =
+                                Offset(
+                                    center.x + sin(a).toFloat() * 100 * unit -
+                                        letter.size.width / 2,
+                                    center.y -
+                                        cos(a).toFloat() * 100 * unit -
+                                        letter.size.height / 2,
+                                ),
+                        )
+                    }
+                    drawPath(top, colors.onBackground)
+                    delta()?.let {
+                        rotate(it.toFloat()) {
+                            drawLine(
+                                accent,
+                                center,
+                                center.copy(y = center.y - 60 * unit),
+                                5 * unit,
+                                StrokeCap.Round,
+                            )
+                            val corner = Offset(center.x - 14 * unit, center.y - 88 * unit)
+                            val side = Size(28 * unit, 28 * unit)
+                            drawRoundRect(accent, corner, side, CornerRadius(3 * unit))
+                            drawRect(
+                                colors.background,
+                                corner.copy(y = corner.y + 8 * unit),
+                                side.copy(height = 3 * unit),
+                            )
+                        }
+                    }
+                    drawCircle(colors.onBackground, 7 * unit)
+                }
+            }
+    )
 }
