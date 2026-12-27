@@ -34,13 +34,3 @@ data class WidgetOptions(
                 }
         )
 }
-
-data class WidgetSnapshot(
-    val identity: String,
-    val daily: CalendarData? = null,
-    val ramadan: CalendarData? = null,
-    val loading: Boolean = false,
-)
-
-fun visibleWidgetSnapshot(snapshot: WidgetSnapshot, identity: String) =
-    if (snapshot.identity == identity) snapshot else WidgetSnapshot(identity, loading = true)

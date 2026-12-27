@@ -28,7 +28,7 @@ These are pending because no Android device or emulator is connected to the buil
 
 - Upgrade over 0.1.2 and verify existing place/mode/year/theme selections migrate without re-adding the timetable widget.
 - Confirm the timetable appears from saved data while offline or while background work is delayed. Uncached dates must show retry information rather than a spinner or yesterday's data.
-- Add **Z Adhaan · Compact** from the widget picker. Test Next namaz and Today's Sehri & Iftar, including the selected Imsak cutoff and both clock formats. Resize to 140×80 dp and back; small layouts hide toolbar controls, while long-press reconfiguration and tap-to-open remain available.
+- Add **Z Azan · Compact** from the widget picker. Test Next namaz and Today's Sehri & Iftar, including the selected Imsak cutoff and both clock formats. Resize to 140×80 dp and back; small layouts hide toolbar controls, while long-press reconfiguration and tap-to-open remain available.
 - After Isha, check tomorrow's Fajr; at month rollover check the unavailable/retry state if tomorrow is not cached. Verify the widget advances at prayer boundaries and local midnight when the system permits updates.
 - Confirm compact fasting mode loads today's times without a full Ramadan calendar. Test outside Ramadan as well as during Ramadan.
 - Confirm light/dark/AMOLED and system day/night behavior, and verify both compact and full widgets update when app/place settings change.
@@ -47,3 +47,19 @@ These are pending because no Android device or emulator is connected to the buil
 - On a dark wallpaper confirm light default text; on a light wallpaper choose Light appearance and verify dark text remains legible. Test system day/night changes while transparent and while opaque.
 - Check tighter compact label/time grouping, larger time values, and a live countdown after resizing a compact widget to a taller size. Fasting countdown should show Sehri before its selected cutoff, Iftar after Sehri, and no countdown after Iftar. Verify all prayer-only rows remain visible in a large widget and combined mode exposes more rows for Ramadan.
 - Confirm the app icon is rounded by One UI in the home screen and app drawer. With supported themed icons enabled, confirm the monochrome moon-and-star layer. Launcher icon caches may refresh after returning to the home screen.
+
+## 0.2.0 Horizon redesign
+
+- Install over 0.1.5 without uninstalling. Confirm places, their order, reminders, theme, clock format and every home-screen widget are unchanged.
+- Leave the app open past a prayer time and past the start of a precaution window; the highlight, amber card and sky should follow within a minute. Swipe between two places in different timezones and watch the sky blend.
+- Tap widgets and reminders while the app is open on another tab, then press Back once: the app should close, not show an older copy.
+- Rotate the phone and switch apps while editing a place; nothing typed should be lost. Check that the keyboard does not cover the Save button.
+- Turn the phone on the Qibla screen and compare with 0.1.5 or another compass.
+- Resize 2×2 and 4×2 widgets and check the progress bars after each prayer, in light and dark system themes.
+- Turn on Remove animations in Android's accessibility settings and check that screens change without motion.
+
+## 0.3.0 icon and wallpaper colours
+
+- Check the new icon on the home screen, in the app drawer and on the splash screen. Turn on themed icons and confirm it takes the wallpaper's colours.
+- Turn on **Match wallpaper colours**, then change the wallpaper with the app open and with it closed. Screens and widgets should both follow. Repeat in Light, Dark and AMOLED.
+- Turn it off and confirm the app and every widget return to teal, mint and gold.

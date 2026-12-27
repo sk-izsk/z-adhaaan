@@ -1,4 +1,4 @@
-## Design System: Z Adhaan
+## Design System: Z Azan
 
 ### Pattern
 - **Name:** Horizontal Scroll Journey

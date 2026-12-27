@@ -54,22 +54,15 @@ fun nativeWidgetRows(s: NativeWidgetSnapshot): List<WidgetTableRow> {
     return buildList {
         if (s.options.mode != "ramadan") {
             val d = s.fastingDay
-            val latest = s.daily?.let { latestPrayer(it.days, s.now) }
-            val restricted =
-                d?.let { precautionWindows(it, p).any { w -> w.contains(s.now) } } ?: false
+            val current = d?.let { currentPrayer(it, s.daily?.days.orEmpty(), p, s.now) }
             if (d != null)
                 displayNames.forEachIndexed { i, name ->
-                    val active =
-                        latest?.name == name &&
-                            latest.date == d.date &&
-                            !restricted &&
-                            !(name == "Fajr" && s.now >= (d.instant("Sunrise") ?: Instant.MAX))
                     add(
                         WidgetTableRow(
                             i + 1L,
                             name,
                             value = formatTime(d.times[name], s.settings.twelveHour),
-                            active = active,
+                            active = name == current,
                             date = d.date,
                         )
                     )

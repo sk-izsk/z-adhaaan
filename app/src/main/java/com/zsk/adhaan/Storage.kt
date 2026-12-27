@@ -83,44 +83,36 @@ fun placeFromJson(j: JSONObject) =
         ramadanShift = j.optInt("shift", 0),
     )
 
+private fun settingsFromJson(json: String?): Settings {
+    val j = JSONObject(json ?: "{}")
+    return Settings(
+        j.optJSONArray("places")?.let { a ->
+            (0 until a.length()).map { placeFromJson(a.getJSONObject(it)) }
+        } ?: emptyList(),
+        runCatching { Appearance.valueOf(j.optString("appearance", "SYSTEM")) }
+            .getOrDefault(Appearance.SYSTEM),
+        j.optBoolean("twelve", true),
+        j.optBoolean("vibration", true),
+        j.optBoolean("wallpaper"),
+    )
+}
+
 class SettingsStore(private val context: Context) {
     private val key = stringPreferencesKey("settings")
-    val flow: Flow<Settings> =
-        context.preferences.data.map { prefs ->
-            val j = JSONObject(prefs[key] ?: "{}")
-            Settings(
-                j.optJSONArray("places")?.let { a ->
-                    (0 until a.length()).map { placeFromJson(a.getJSONObject(it)) }
-                } ?: emptyList(),
-                runCatching { Appearance.valueOf(j.optString("appearance", "SYSTEM")) }
-                    .getOrDefault(Appearance.SYSTEM),
-                j.optBoolean("twelve", true),
-                j.optBoolean("vibration", true),
-            )
-        }
+    val flow: Flow<Settings> = context.preferences.data.map { settingsFromJson(it[key]) }
 
     suspend fun current() = flow.first()
 
     suspend fun update(change: (Settings) -> Settings) {
         context.preferences.edit { prefs ->
-            val old = JSONObject(prefs[key] ?: "{}")
-            val previous =
-                Settings(
-                    old.optJSONArray("places")?.let { a ->
-                        (0 until a.length()).map { placeFromJson(a.getJSONObject(it)) }
-                    } ?: emptyList(),
-                    runCatching { Appearance.valueOf(old.optString("appearance", "SYSTEM")) }
-                        .getOrDefault(Appearance.SYSTEM),
-                    old.optBoolean("twelve", true),
-                    old.optBoolean("vibration", true),
-                )
-            val s = change(previous)
+            val s = change(settingsFromJson(prefs[key]))
             prefs[key] =
                 JSONObject()
                     .put("places", JSONArray(s.places.map { it.toJson() }))
                     .put("appearance", s.appearance.name)
                     .put("twelve", s.twelveHour)
                     .put("vibration", s.vibration)
+                    .put("wallpaper", s.wallpaper)
                     .toString()
         }
     }

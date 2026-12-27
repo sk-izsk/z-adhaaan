@@ -100,6 +100,26 @@ class NativeWidgetRenderTest {
     }
 
     @Test
+    fun tallerCompactWidgetsShowTheDaysProgress() {
+        fun bars(at: String): List<Int> {
+            val s = snapshot().copy(now = Instant.parse(at))
+            val view =
+                NativeWidgetRenderer.build(context, 42, s, 180, 160)
+                    .apply(context, FrameLayout(context))
+            val steps = view.findViewById<ViewGroup>(R.id.compact_steps)
+            assertEquals(View.VISIBLE, steps.visibility)
+            return (0 until steps.childCount).map { (steps.getChildAt(it) as ImageView).imageAlpha }
+        }
+        // 14:10 in Montreal, during Asr; then 07:20, inside the sunrise precaution.
+        assertEquals(listOf(128, 128, 128, 255, 48, 48), bars("2026-12-04T19:10:00Z"))
+        assertEquals(listOf(128, 128, 48, 48, 48, 48), bars("2026-12-04T12:20:00Z"))
+        assertEquals(
+            View.GONE,
+            inflate(snapshot()).findViewById<View>(R.id.compact_steps).visibility,
+        )
+    }
+
+    @Test
     fun missingDataShowsExplicitRetryInsteadOfSpinnerOrYesterday() {
         val s = snapshot().copy(daily = null, error = "Refresh unavailable")
         val view = inflate(s)

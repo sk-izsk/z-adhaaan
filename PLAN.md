@@ -1,4 +1,4 @@
-# Z Adhaan — Android app plan
+# Z Azan — Android app plan
 
 Status: implemented as an Android preview on `feat/android-prayer-companion`. Signed APK builds, 42 tests and release lint pass. Physical-device acceptance checks remain for the user's testing.
 
@@ -6,7 +6,7 @@ Status: implemented as an Android preview on `feat/android-prayer-companion`. Si
 
 A native Android prayer-time app with saved places, swipe navigation, prayer and Ramadan calendars, forbidden-time information, interactive resizable widgets, and configurable advance reminders. Support both multiple API services and multiple calculation methods. All saved places retain independent settings.
 
-The user's goal is to replace the buggy, advertisement-heavy Azan Time Pro app they currently follow. Z Adhaan must be ad-free, without advertising SDKs or paid ad-removal prompts. Setup must offer usable defaults without requiring knowledge of prayer calculation terminology.
+The user's goal is to replace the buggy, advertisement-heavy Azan Time Pro app they currently follow. Z Azan must be ad-free, without advertising SDKs or paid ad-removal prompts. Setup must offer usable defaults without requiring knowledge of prayer calculation terminology.
 
 ## Current-app screenshot reference
 

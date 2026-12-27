@@ -1,7 +1,9 @@
 package com.zsk.adhaan
 
 import java.time.*
+import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoField
 import kotlin.math.*
 
 enum class Provider(val title: String) {
@@ -47,6 +49,8 @@ data class Settings(
     val appearance: Appearance = Appearance.SYSTEM,
     val twelveHour: Boolean = true,
     val vibration: Boolean = true,
+    /** Colours from the wallpaper. Has no effect before Android 12. */
+    val wallpaper: Boolean = false,
 )
 
 data class PrayerDay(
@@ -106,6 +110,44 @@ fun precautionWindows(day: PrayerDay, p: Place): List<TimeWindow> = buildList {
         add(TimeWindow("Before sunset precaution", it.minusSeconds(p.sunsetMinutes * 60L), it))
     }
 }
+
+/**
+ * The prayer whose time it is, for highlighting on [day]. Null on any other day, during a
+ * precaution window, and between sunrise and Dhuhr.
+ */
+fun currentPrayer(day: PrayerDay, days: List<PrayerDay>, p: Place, now: Instant): String? {
+    val latest = latestPrayer(days, now)?.takeIf { it.date == day.date } ?: return null
+    val sunrise = day.instant("Sunrise")
+    return latest.name.takeUnless {
+        precautionWindows(day, p).any { it.contains(now) } ||
+            (it == "Fajr" && sunrise != null && now >= sunrise)
+    }
+}
+
+/**
+ * The Gregorian year of the Ramadan under way or coming next. Uses the calculated calendar with a
+ * few days' grace, so a locally sighted last day still opens the current month.
+ */
+fun upcomingRamadanYear(today: LocalDate): Int = runCatching {
+    val h = HijrahDate.from(today.minusDays(4))
+    val hijriYear =
+        h.get(ChronoField.YEAR_OF_ERA) + if (h.get(ChronoField.MONTH_OF_YEAR) > 9) 1 else 0
+    LocalDate.from(HijrahDate.of(hijriYear, 9, 1)).year
+}
+    .getOrDefault(today.year)
+
+/** Shown until the provider's own list loads. */
+val calculationMethods =
+    listOf(
+        2 to "ISNA",
+        3 to "Muslim World League",
+        5 to "Egyptian",
+        4 to "Umm Al-Qura",
+        1 to "Karachi",
+    )
+
+fun methodName(id: Int, methods: List<Pair<Int, String>> = calculationMethods) =
+    methods.find { it.first == id }?.second ?: "Method $id"
 
 fun formatTime(time: LocalTime?, twelve: Boolean): String =
     time?.format(

@@ -191,9 +191,11 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result =
         try {
             val graph = AppGraph.get(applicationContext)
-            updateWidgetSnapshots(applicationContext)
             graph.scheduler.rebuild(inputData.getBoolean("fresh", false))
+            // Once, after the calendars are up to date; callers that need widgets redrawn at once
+            // use requestWidgetRender.
             updateWidgetSnapshots(applicationContext)
+            graph.repository.prune()
             Result.success()
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
